@@ -79,5 +79,5 @@ export function formatNumber(cents: number): string {
 export const euro = (cents: number) => formatNumber(cents) + "\u00a0€";
 
 /** I tagli dell'euro, in centesimi. */
-export const COINS = [1, 2, 5, 10, 20, 50, 100, 200];
+export const COINS = [200, 100, 50, 20, 10, 5, 2, 1];
 export const NOTES = [500, 1000, 2000, 5000, 10000, 20000, 50000];
