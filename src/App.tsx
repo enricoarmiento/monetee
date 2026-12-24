@@ -177,6 +177,7 @@ function JoinForm({ table, code }: { table: ReturnType<typeof useTable>; code: s
               <Cash value={wallet} onChange={(v) => { setWallet(v); setError(""); }} />
             </div>
             <button className="btn primary" disabled={busy}>{busy ? "Ti siedi…" : "Siediti al tavolo"}</button>
+            <p className="fine">Il nome lo vedono gli altri giocatori e chi gestisce il sito.</p>
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}

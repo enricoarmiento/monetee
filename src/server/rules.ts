@@ -19,6 +19,8 @@ export type Table = {
   code: string;
   v: number;
   hand: number;
+  /** Mani concluse, senza contare le vincite annullate. */
+  wins?: number;
   players: Player[];
   lastWin: {
     amount: number;
@@ -150,6 +152,7 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
         p.out = false;
       }
       winners.forEach((p, i) => (p.balance += payouts[i].amount));
+      t.wins = (t.wins ?? t.hand - 1) + 1;
       t.hand++;
       return note(t, {
         t: now, type: "win", who, amount: total,
@@ -166,6 +169,7 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
       for (const x of w.payouts) byId(x.id).balance -= x.amount;
       for (const s of w.seats) Object.assign(byId(s.id), { bets: s.bets, out: s.out });
       t.lastWin = null;
+      t.wins = Math.max(0, (t.wins ?? t.hand - 1) - 1);
       t.hand++;
       return note(t, { t: now, type: "undoWin", who, amount: w.amount });
     }

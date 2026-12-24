@@ -5,6 +5,7 @@ Il portafogli condiviso per giocare con gli amici, a qualsiasi gioco: si crea un
 - `src/server/rules.ts`: le regole, funzioni pure. Importi in centesimi interi.
 - `src/server/rooms.ts`: un Durable Object Cloudflare per tavolo, più le API. Un tavolo fermo da 30 giorni si cancella.
 - `src/useTable.ts`: collegamento in tempo reale, con riconnessione e reinvii senza doppioni.
+- `src/server/admin.ts`, `src/Admin.tsx`: la pagina `/admin` con l'utilizzo del sito.
 - `src/App.tsx`, `src/TableScreen.tsx`: l'interfaccia.
 
 ## Comandi

@@ -131,6 +131,28 @@ a.btn { line-height: 52px; }
 .spin { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 
+.fine { font-size: .875rem; color: var(--ink-soft); text-align: center; }
+
+/* Admin */
+.admin { min-height: 100dvh; background: var(--paper); }
+.admin-head { background: var(--felt); color: var(--on-felt); padding: max(16px, env(safe-area-inset-top)) 20px 24px; }
+.admin-head > div, .admin-list { max-width: 48rem; margin: 0 auto; }
+.admin-head .bar { margin-bottom: 20px; gap: 8px; }
+.admin-head .pill + .pill { margin-left: 6px; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; }
+.numbers div { display: flex; flex-direction: column-reverse; }
+.numbers dt { color: var(--on-felt-soft); font-weight: 600; }
+.numbers dd { font-size: 2.25rem; font-weight: 800; line-height: 1.1; }
+.admin-list { padding: 20px 20px calc(32px + var(--badge)); display: grid; gap: 28px; }
+.admin-list h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 10px; }
+.names { display: flex; flex-wrap: wrap; gap: 6px; }
+.names li { background: var(--wash); border-radius: 16px; padding: 5px 12px; font-weight: 600; overflow-wrap: anywhere; }
+.names small { color: var(--ink-soft); }
+.visits li { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.visits p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.visits small { color: var(--ink-soft); font-size: .9375rem; }
+.visits em { font-style: normal; font-weight: 700; color: var(--green); }
+
 /* Tavolo: sopra quello che è di tutti, sotto quello che è tuo */
 .table { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--felt); }
 .felt {

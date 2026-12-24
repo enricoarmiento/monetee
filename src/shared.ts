@@ -81,3 +81,7 @@ export const euro = (cents: number) => formatNumber(cents) + "\u00a0€";
 /** I tagli dell'euro, in centesimi. */
 export const COINS = [200, 100, 50, 20, 10, 5, 2, 1];
 export const NOTES = [500, 1000, 2000, 5000, 10000, 20000, 50000];
+
+/** Riassunto di un tavolo per la pagina admin. */
+export type TableSummary = { code: string; created: number; last: number; hands: number; names: string[] };
+export type AdminStats = { tables: (TableSummary & { online: number })[] };

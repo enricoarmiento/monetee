@@ -1,17 +1,22 @@
 // Un Durable Object per tavolo: le richieste vengono eseguite una alla volta,
 // quindi due tocchi simultanei non possono mai falsare i conti.
 import { DurableObject } from "cloudflare:workers";
-import { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode, type Action, type Result } from "../shared.ts";
+import { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode, type Action, type AdminStats, type Result, type TableSummary } from "../shared.ts";
+import { handleAdmin } from "./admin.ts";
 import { act, join, newTable, publicView, RuleError, type Join, type Table } from "./rules.ts";
 
 const TTL = 30 * 24 * 60 * 60 * 1000; // un tavolo fermo da 30 giorni si cancella
 const MAX_BODY = 4096;
+const REGISTRY = "@registro"; // istanza speciale: l'elenco dei tavoli per la pagina admin
+const REGISTRY_MAX = 2000;
+const DAY = 24 * 60 * 60 * 1000;
 const NOT_FOUND: Result = { ok: false, code: "not_found", message: "Questo tavolo non esiste." };
 
 type ActRequest = { id?: unknown; token?: unknown; op?: unknown; action?: Action };
 
 export class Rooms extends DurableObject {
   private table: Table | null = null;
+  private reported = { key: "", at: 0 };
 
   constructor(ctx: any, env: any) {
     super(ctx, env);
@@ -87,6 +92,41 @@ export class Rooms extends DurableObject {
     this.broadcast(ws);
   }
 
+  // --- Registro (solo nell'istanza REGISTRY) ---
+
+  async record(summary: TableSummary) {
+    const old: TableSummary | undefined = await this.ctx.storage.get("t:" + summary.code);
+    await this.ctx.storage.put("t:" + summary.code, { ...summary, created: old?.created ?? summary.created });
+    if (!old) {
+      const all = await this.summaries();
+      const extra = all.slice(REGISTRY_MAX).map((t) => "t:" + t.code);
+      for (const key of extra) await this.ctx.storage.delete(key);
+    }
+  }
+
+  async summaries(): Promise<TableSummary[]> {
+    const all: Map<string, TableSummary> = await this.ctx.storage.list({ prefix: "t:" });
+    return [...all.values()].sort((a, b) => b.last - a.last);
+  }
+
+  /** Aggiorna il registro quando cambia qualcosa di rilevante, senza mai rallentare il gioco. */
+  private report(t: Table) {
+    const now = Date.now();
+    const key = `${t.hand}|${t.players.length}`;
+    if (!t.players.length || (key === this.reported.key && now - this.reported.at < 60_000)) return;
+    this.reported = { key, at: now };
+    const summary: TableSummary = {
+      code: t.code,
+      created: t.log.length ? t.log[t.log.length - 1].t : now,
+      last: now,
+      hands: t.wins ?? t.hand - 1,
+      names: t.players.map((p) => p.name),
+    };
+    this.ctx.waitUntil(
+      this.env.ROOMS.get(this.env.ROOMS.idFromName(REGISTRY)).record(summary).catch((e: unknown) => console.error(e)),
+    );
+  }
+
   async alarm() {
     for (const ws of (this.ctx as any).getWebSockets()) ws.close(1000, "expired");
     this.table = null;
@@ -107,6 +147,7 @@ export class Rooms extends DurableObject {
     draft.v++;
     await this.commit(draft);
     this.broadcast();
+    this.report(draft);
     return { ok: true, id, state: publicView(draft, this.online()) };
   }
 
@@ -150,9 +191,25 @@ function randomCode(): string {
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 
+/** Tutti i tavoli, con i collegati in questo momento per quelli attivi nell'ultimo giorno. */
+async function adminStats(env: any): Promise<AdminStats> {
+  const room = (name: string) => env.ROOMS.get(env.ROOMS.idFromName(name));
+  const all: TableSummary[] = await room(REGISTRY).summaries();
+  const recent = all.filter((t) => Date.now() - t.last < DAY).slice(0, 40);
+  const online = new Map<string, number>();
+  await Promise.all(
+    recent.map(async (t) => {
+      const res: Result = await room(t.code).read();
+      if (res.ok) online.set(t.code, res.state.players.filter((p) => p.online).length);
+    }),
+  );
+  return { tables: all.map((t) => ({ ...t, online: online.get(t.code) ?? 0 })) };
+}
+
 /** Gestisce /api/*; restituisce null per tutto il resto. */
 export async function handleApi(request: Request, env: any): Promise<Response | null> {
   const { pathname } = new URL(request.url);
+  if (pathname.startsWith("/api/admin/")) return handleAdmin(request, () => adminStats(env));
   if (!pathname.startsWith("/api/tables")) return null;
   const room = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
 

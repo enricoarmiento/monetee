@@ -33,6 +33,7 @@ test("annullare una vincita ripristina tutto", () => {
   act(t, a, { type: "win", hand: 1, with: [] }, 0);
   act(t, b, { type: "undoWin", hand: 2 }, 0);
   assert.deepEqual([a.balance, b.balance, pot(t), b.out], [1900, 1850, 250, true]);
+  assert.equal(t.wins, 0);
   balanced(t);
   act(t, a, { type: "win", hand: 3, with: [] }, 0);
   act(t, b, { type: "bet", hand: 4, amount: 1 }, 0);
