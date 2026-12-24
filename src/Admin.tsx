@@ -106,7 +106,7 @@ function Stats(props: { stats: AdminStats; error: string; onRefresh: () => void;
     ["Collegati ora", tables.reduce((n, t) => n + t.online, 0)],
     ["Nomi diversi", names.length],
     ["Tavoli", tables.length],
-    ["Tavoli nelle ultime 24 ore", tables.filter((t) => Date.now() - t.last < DAY).length],
+    ["Attivi in 24 ore", tables.filter((t) => Date.now() - t.last < DAY).length],
     ["Mani giocate", tables.reduce((n, t) => n + t.hands, 0)],
   ];
   return (
