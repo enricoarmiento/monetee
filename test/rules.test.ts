@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, join, newTable, pot, publicView, RuleError, type Table } from "../src/server/rules.ts";
-import { chipValues, euro, parseMoney, sum } from "../src/shared.ts";
+import { euro, parseMoney, sum } from "../src/shared.ts";
 
 const tok = (n: string) => n.padEnd(24, "x");
 const seat = (t: Table, name: string, wallet = 2000, online = false, reclaim = false) =>
@@ -88,7 +88,4 @@ test("lettura e scrittura degli importi", () => {
   for (const [raw, cents] of cases) assert.equal(parseMoney(raw), cents, raw);
   assert.equal(euro(123456789), "1.234.567,89\u00a0€");
   assert.equal(euro(-50), "−0,50\u00a0€");
-  assert.deepEqual(chipValues(2000), [20, 50, 100, 200]);
-  assert.deepEqual(chipValues(100000), [1000, 2000, 5000, 10000]);
-  assert.equal(chipValues(1e9).length, 4);
 });

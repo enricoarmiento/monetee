@@ -75,6 +75,39 @@ a.btn { line-height: 52px; }
 .up { color: var(--green); }
 .down { color: var(--red); }
 
+/* Monete e banconote. I bottoni riempiono la cella, il disegno sta dentro. */
+.cash { display: grid; gap: 6px; }
+.notes, .coins { display: grid; }
+.notes { grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.coins { grid-template-columns: repeat(8, 1fr); }
+.note, .eurocoin { display: grid; grid-template-columns: 100%; place-items: center; height: 44px; min-width: 0; font-weight: 800; line-height: 1; transition: transform .08s; }
+.note:active:not(:disabled), .eurocoin:active:not(:disabled) { transform: translateY(-4px); }
+.note:disabled, .eurocoin:disabled { opacity: .3; }
+.note { --c: #ccd2d4; }
+.note span {
+  width: 100%; height: 34px; display: grid; place-items: center; border-radius: 4px; font-size: .9375rem;
+  color: #1d2422; background: var(--c); box-shadow: inset 0 0 0 3px var(--c), inset 0 0 0 4px rgb(0 0 0 / .28);
+}
+.note[data-v="1000"] { --c: #f0a79c; }
+.note[data-v="2000"] { --c: #9cc3ea; }
+.note[data-v="5000"] { --c: #f7bd7c; }
+.note[data-v="10000"] { --c: #a3d3a0; }
+.note[data-v="20000"] { --c: #f0dc7d; }
+.note[data-v="50000"] { --c: #d1b0e0; }
+.eurocoin { --d: 36px; }
+.eurocoin span {
+  width: min(var(--d), 100% - 2px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem;
+  color: #2b1a05; background: #e3b94c; box-shadow: inset 0 0 0 1.5px rgb(0 0 0 / .3);
+}
+.eurocoin:nth-child(-n + 3) span { background: #d99468; }
+.eurocoin[data-v="1"] { --d: 30px; }
+.eurocoin[data-v="2"] { --d: 32px; }
+.eurocoin[data-v="5"], .eurocoin[data-v="10"] { --d: 34px; }
+.eurocoin[data-v="50"], .eurocoin[data-v="100"] { --d: 38px; }
+.eurocoin[data-v="200"] { --d: 40px; }
+.eurocoin[data-v="100"] span { background: radial-gradient(circle, #dfe3e4 62%, #e3b94c 64%); }
+.eurocoin[data-v="200"] span { background: radial-gradient(circle, #e9c667 62%, #cdd3d5 64%); }
+
 /* Ingresso */
 .gate {
   min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 28px;
@@ -128,10 +161,9 @@ a.btn { line-height: 52px; }
 .wallet-amount { font-size: 1.75rem; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
 .bet { display: grid; gap: 10px; }
 .bet .btn { min-width: 112px; }
-.clearable { position: relative; flex: 1; display: flex; min-width: 0; }
 .clear { position: absolute; right: 2px; top: 4px; width: 44px; height: 44px; font-size: 1.5rem; color: var(--ink-soft); }
-.mine { font-size: .9375rem; color: var(--ink-soft); }
-.mine .link { color: var(--ink); }
+.shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shortcuts .link { margin-left: auto; min-height: 44px; }
 .outcome { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .out-box { display: grid; gap: 12px; }
 
@@ -159,8 +191,14 @@ a.btn { line-height: 52px; }
 .log time { color: var(--ink-soft); flex: none; }
 
 @media (max-height: 700px) {
-  .hand { gap: 10px; padding-top: 12px; }
-  .pot { min-height: 92px; }
+  .hand { gap: 8px; padding-top: 10px; }
+  .bet { gap: 6px; }
+  .hand .btn, .hand .field { min-height: 46px; height: 46px; }
+  .hand .money span { line-height: 46px; }
+  .hand .clear { top: 1px; }
+  .wallet-amount { font-size: 1.375rem; }
+  .felt { gap: 4px; }
+  .pot { min-height: 76px; padding: 0; }
   .pot-amount { font-size: 2.5rem; }
 }
 @media (min-width: 860px) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Coin, MoneyInput } from "./bits";
+import { Cash, Coin, MoneyInput } from "./bits";
 import { CODE_LENGTH, isCode, normalizeCode, parseMoney, NAME_MAX } from "./shared";
 import { TableScreen } from "./TableScreen";
 import { createTable, lastName, recentTables, useTable } from "./useTable";
@@ -173,14 +173,8 @@ function JoinForm({ table, code }: { table: ReturnType<typeof useTable>; code: s
           <>
             <div className="stack">
               <label htmlFor="wallet">Quanto metti nel portafogli?</label>
-              <MoneyInput id="wallet" value={wallet} onChange={(v) => { setWallet(v); setError(""); }} />
-              <div className="chips">
-                {["10", "20", "50", "100"].map((v) => (
-                  <button key={v} type="button" className="chip" onClick={() => { setWallet(v); setError(""); }}>
-                    {v} €
-                  </button>
-                ))}
-              </div>
+              <MoneyInput id="wallet" value={wallet} clearable onChange={(v) => { setWallet(v); setError(""); }} />
+              <Cash value={wallet} onChange={(v) => { setWallet(v); setError(""); }} />
             </div>
             <button className="btn primary" disabled={busy}>{busy ? "Ti siedi…" : "Siediti al tavolo"}</button>
           </>

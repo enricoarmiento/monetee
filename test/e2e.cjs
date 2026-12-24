@@ -37,6 +37,8 @@ const shots = process.argv[2];
   await a.waitForURL(/\/t\/\w{5}$/);
   const url = a.url(), code = url.slice(-5);
   await a.getByLabel("Come ti chiami?").waitFor(); await snap(a, "2-siediti");
+  await btn(a, "Aggiungi 50 euro").click(); await btn(a, "Aggiungi 2 centesimi").click();
+  assert.equal(await a.getByLabel("Quanto metti nel portafogli?").inputValue(), "50,02");
   await sit(a, "Anna", "20"); await snap(a, "3-sola");
   await btn(a, "Invita").click(); await snap(a, "4-invito"); await btn(a, "Chiudi").click();
 
@@ -53,12 +55,15 @@ const shots = process.argv[2];
   await a.getByText("Carlotta", { exact: true }).waitFor();
 
   await bet(a, "1"); await pot(b, "1");
-  await btn(b, "Pareggia 1").click(); await btn(b, "+0,50").or(btn(b, "+1")).first().click();
-  await snap(b, "5-punta"); await b.getByLabel("Quanto punti").fill("2"); await btn(b, "Punta").click();
+  await btn(b, "Pareggia 1").click(); await btn(b, "Aggiungi 50 centesimi").click();
+  await btn(b, "Aggiungi 20 centesimi").click(); await btn(b, "Aggiungi 5 euro").click();
+  assert.equal(await b.getByLabel("Quanto punti").inputValue(), "6,70"); await snap(b, "5-punta");
+  await btn(b, "Azzera importo").click(); await btn(b, "Aggiungi 2 euro").click(); await btn(b, "Aggiungi 1 centesimo").click();
+  await b.getByLabel("Quanto punti").fill("2"); await btn(b, "Punta").click();
   await pot(c, "3"); await bet(c, "2"); await bet(a, "1,50"); await pot(c, "6,50");
   await a.getByRole("button", { name: /^Riprendi/ }).click(); await pot(b, "5");
   await bet(a, "1"); await pot(c, "6");
-  await btn(c, "Ho perso").click(); await a.getByText("ha perso la mano").first().waitFor();
+  await snap(c, "12-piccolo"); await btn(c, "Ho perso").click(); await a.getByText("ha perso la mano").first().waitFor();
   await a.waitForTimeout(300); await snap(a, "6-mano"); await snap(c, "7-perso");
   await btn(a, "Ho vinto").click(); await snap(a, "8-vinto"); await a.getByRole("button", { name: /^Prendi/ }).click();
   await wallet(a, "24"); await b.getByText("Anna vince", { exact: true }).waitFor(); await b.waitForTimeout(400); await snap(b, "9-fine");

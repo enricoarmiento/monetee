@@ -1,7 +1,7 @@
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Coin, MoneyInput, Sheet } from "./bits";
-import { chipValues, euro, formatNumber, parseMoney, sum, type Action, type LogEntry, type PublicPlayer, type PublicTable } from "./shared";
+import { Cash, Coin, MoneyInput, Sheet } from "./bits";
+import { euro, formatNumber, parseMoney, sum, type Action, type LogEntry, type PublicPlayer, type PublicTable } from "./shared";
 import type { useTable } from "./useTable";
 
 type Props = { table: ReturnType<typeof useTable>; state: PublicTable; me: PublicPlayer };
@@ -110,39 +110,26 @@ export function TableScreen({ table, state, me }: Props) {
                 void bet();
               }}
             >
-              <div className="chips">
+              <Cash value={amount} max={me.balance} onChange={setAmount} />
+              <div className="row">
+                <MoneyInput id="bet" label="Quanto punti" value={amount} clearable onChange={setAmount} />
+                <button className="btn dark" disabled={busy}>Punta</button>
+              </div>
+              <div className="shortcuts">
                 {toCall > 0 && (
                   <button type="button" className="chip call" onClick={() => setAmount(formatNumber(toCall))}>
                     Pareggia {formatNumber(toCall)}
                   </button>
                 )}
-                {chipValues(me.put).slice(0, toCall > 0 ? 3 : 4).map((v) => (
-                  <button
-                    key={v} type="button" className="chip" disabled={typed + v > me.balance}
-                    onClick={() => setAmount(formatNumber(typed + v))}
-                  >
-                    +{formatNumber(v)}
-                  </button>
-                ))}
                 <button type="button" className="chip" disabled={!me.balance} onClick={() => setAmount(formatNumber(me.balance))}>
                   Tutto
                 </button>
-              </div>
-              <div className="row">
-                <div className="clearable">
-                  <MoneyInput id="bet" label="Quanto punti" value={amount} onChange={setAmount} />
-                  {amount && <button type="button" className="clear" onClick={() => setAmount("")} aria-label="Azzera importo">×</button>}
-                </div>
-                <button className="btn dark" disabled={busy}>Punta</button>
-              </div>
-              {mine > 0 && (
-                <p className="mine">
-                  In questa mano hai puntato {euro(mine)}.{" "}
+                {mine > 0 && (
                   <button type="button" className="link" disabled={busy} onClick={() => run({ type: "unbet", hand })}>
                     Riprendi {euro(me.bets[me.bets.length - 1])}
                   </button>
-                </p>
-              )}
+                )}
+              </div>
             </form>
             <div className="outcome">
               <button className="btn lose" disabled={busy || pot === 0} onClick={() => run({ type: "lose", hand })}>Ho perso</button>
@@ -278,7 +265,8 @@ function Wallet(props: {
         <div><dt>Hai messo in tutto</dt><dd>{euro(me.put)}</dd></div>
         <div><dt>Bilancio</dt><dd className={net < 0 ? "down" : "up"}>{net > 0 ? "+" : ""}{euro(net)}</dd></div>
       </dl>
-      <MoneyInput id="delta" label="Importo da aggiungere o togliere" value={value} onChange={setValue} />
+      <MoneyInput id="delta" label="Importo da aggiungere o togliere" value={value} clearable onChange={setValue} />
+      <Cash value={value} onChange={setValue} />
       <div className="outcome">
         <button className="btn lose" disabled={props.busy || !cents || cents > me.balance} onClick={() => props.onChange(-cents)}>Togli</button>
         <button className="btn dark" disabled={props.busy || !cents} onClick={() => props.onChange(cents)}>Aggiungi</button>
