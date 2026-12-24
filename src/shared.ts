@@ -13,16 +13,30 @@ export type Action =
   | { type: "unlose"; hand: number }
   | { type: "win"; hand: number; with: string[] }
   | { type: "undoWin"; hand: number }
+  | { type: "stand"; hand: number }
+  | { type: "feed"; hand: number; amount: number }
+  | { type: "answer"; hand: number; won: boolean; double?: boolean }
+  | { type: "take"; hand: number; amount: number }
+  | { type: "give"; hand: number; amount: number; to: string }
+  | { type: "sweep"; hand: number; with: string[] }
+  | { type: "settle"; hand: number; seats: { id: string; bet: number }[]; result: "win" | "lose" | "push"; pct?: number }
+  | { type: "prize"; hand: number; key: string; with: string[] }
+  | { type: "bestia"; hand: number; tricks: Record<string, number> }
+  | { type: "share"; hand: number }
+  | { type: "setup"; hand: number; game: string; stake: number; dealer: string | null }
   | { type: "wallet"; delta: number }
   | { type: "leave" };
 
 export type LogEntry = {
   t: number;
-  type: "join" | "back" | "bet" | "unbet" | "lose" | "unlose" | "win" | "undoWin" | "wallet" | "leave";
+  type: "join" | "back" | "bet" | "unbet" | "lose" | "unlose" | "win" | "undoWin" | "wallet" | "leave"
+    | "stand" | "feed" | "ask" | "loses" | "wins" | "push" | "prize" | "bestia" | "share" | "give" | "game" | "dealer" | "stake";
   who: string;
   amount?: number;
   /** Solo per i piatti divisi: tutti i vincitori. */
   names?: string[];
+  /** Nome del gioco o del premio. */
+  label?: string;
 };
 
 export type PublicPlayer = {
@@ -32,6 +46,8 @@ export type PublicPlayer = {
   /** Quanto ha messo in tutto di tasca sua: serve per il bilancio della serata. */
   put: number;
   bets: number[];
+  /** Quote messe nel piatto e ancora riprendibili. */
+  fed: number[];
   out: boolean;
   left: boolean;
   online: boolean;
@@ -42,7 +58,14 @@ export type PublicTable = {
   v: number;
   hand: number;
   players: PublicPlayer[];
-  lastWin: { names: string[]; amount: number } | null;
+  /** Ultimo risultato, ancora annullabile. */
+  lastWin: { kind: "win" | "lose" | "push" | "prize" | "bestia" | "share" | "give"; names: string[]; amount: number; label?: string } | null;
+  /** null finché nessuno ha scelto: vale come gioco libero. */
+  game: string | null;
+  stake: number;
+  dealer: string | null;
+  plate: number;
+  round: { base: number; claimed: string[] } | null;
   log: LogEntry[];
 };
 
@@ -83,5 +106,5 @@ export const COINS = [200, 100, 50, 20, 10, 5, 2, 1];
 export const NOTES = [500, 1000, 2000, 5000, 10000, 20000, 50000];
 
 /** Riassunto di un tavolo per la pagina admin. */
-export type TableSummary = { code: string; created: number; last: number; hands: number; names: string[] };
+export type TableSummary = { code: string; created: number; last: number; hands: number; names: string[]; game?: string };
 export type AdminStats = { tables: (TableSummary & { online: number })[] };

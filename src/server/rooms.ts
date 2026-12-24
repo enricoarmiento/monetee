@@ -3,7 +3,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { CODE_ALPHABET, CODE_LENGTH, isCode, normalizeCode, type Action, type AdminStats, type Result, type TableSummary } from "../shared.ts";
 import { handleAdmin } from "./admin.ts";
-import { act, join, newTable, publicView, RuleError, type Join, type Table } from "./rules.ts";
+import { gameById } from "../games.ts";
+import { act, join, newTable, publicView, RuleError, upgrade, type Join, type Table } from "./rules.ts";
 
 const TTL = 30 * 24 * 60 * 60 * 1000; // un tavolo fermo da 30 giorni si cancella
 const MAX_BODY = 4096;
@@ -21,7 +22,8 @@ export class Rooms extends DurableObject {
   constructor(ctx: any, env: any) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      this.table = (await ctx.storage.get("table")) ?? null;
+      const saved = await ctx.storage.get("table");
+      this.table = saved ? upgrade(saved) : null;
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -112,15 +114,16 @@ export class Rooms extends DurableObject {
   /** Aggiorna il registro quando cambia qualcosa di rilevante, senza mai rallentare il gioco. */
   private report(t: Table) {
     const now = Date.now();
-    const key = `${t.hand}|${t.players.length}`;
+    const key = `${t.hand}|${t.wins}|${t.players.length}`;
     if (!t.players.length || (key === this.reported.key && now - this.reported.at < 60_000)) return;
     this.reported = { key, at: now };
     const summary: TableSummary = {
       code: t.code,
       created: t.log.length ? t.log[t.log.length - 1].t : now,
       last: now,
-      hands: t.wins ?? t.hand - 1,
+      hands: t.wins,
       names: t.players.map((p) => p.name),
+      game: gameById(t.game).name,
     };
     this.ctx.waitUntil(
       this.env.ROOMS.get(this.env.ROOMS.idFromName(REGISTRY)).record(summary).catch((e: unknown) => console.error(e)),

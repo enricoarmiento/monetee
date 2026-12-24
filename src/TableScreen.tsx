@@ -1,28 +1,27 @@
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Cash, Coin, MoneyInput, Sheet } from "./bits";
+import { GameSheet } from "./GameSheet";
+import { gameById, type Game } from "./games";
+import { Hand } from "./hands";
 import { euro, formatNumber, parseMoney, sum, type Action, type LogEntry, type PublicPlayer, type PublicTable } from "./shared";
 import type { useTable } from "./useTable";
 
 type Props = { table: ReturnType<typeof useTable>; state: PublicTable; me: PublicPlayer };
-type Open = "invite" | "win" | "wallet" | "log" | null;
+type Open = "invite" | "game" | "wallet" | "log" | null;
 
 export const list = (names: string[]) =>
   names.length < 2 ? (names[0] ?? "") : names.slice(0, -1).join(", ") + " e " + names[names.length - 1];
 
 export function TableScreen({ table, state, me }: Props) {
-  const [open, setOpen] = useState<Open>(null);
-  const [amount, setAmount] = useState("");
+  // Chi apre il tavolo sceglie subito il gioco.
+  const [open, setOpen] = useState<Open>(() => (!state.game && state.v < 4 && state.players[0].id === me.id ? "game" : null));
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
-  const pot = sum(state.players.flatMap((p) => p.bets));
-  const mine = sum(me.bets);
-  const highest = Math.max(0, ...state.players.map((p) => sum(p.bets)));
-  const toCall = Math.min(highest - mine, me.balance);
-  const typed = parseMoney(amount) ?? 0;
+  const game = gameById(state.game);
   const seated = state.players.filter((p) => !p.left || p.bets.length > 0);
-  const alone = state.players.filter((p) => !p.left).length < 2;
+  const dealer = state.players.find((p) => p.id === state.dealer && !p.left);
 
   useEffect(() => {
     if (!toast) return;
@@ -39,44 +38,25 @@ export function TableScreen({ table, state, me }: Props) {
     return res.ok;
   }
 
-  async function bet() {
-    if (!typed) return setToast("Scrivi quanto vuoi puntare.");
-    if (typed > me.balance) return setToast("Non hai abbastanza soldi nel portafogli.");
-    if (await run({ type: "bet", hand: state.hand, amount: typed })) setAmount("");
-  }
-
-  const hand = state.hand;
   return (
     <main className="table">
       <section className="felt" aria-label="Tavolo">
         <header className="bar">
-          <span className="brand"><Coin size={24} /> Tavolo {state.code}</span>
+          <button className="game-name" onClick={() => setOpen("game")}>
+            <Coin size={32} />
+            <span>
+              <b>{state.game ? game.name : "Scegli il gioco"}</b>
+              <small>Tavolo {state.code}</small>
+            </span>
+          </button>
           <button className="pill" onClick={() => setOpen("invite")}>Invita</button>
         </header>
         {!table.live && <p className="offline" role="status">Connessione debole: mi sto ricollegando…</p>}
 
-        <div className="pot" aria-live="polite">
-          {pot > 0 || !state.lastWin ? (
-            <>
-              <span className="pot-label">Sul tavolo</span>
-              <strong key={pot} className="pot-amount">{euro(pot)}</strong>
-              {pot === 0 && <span className="pot-hint">{alone ? "Invita gli altri con il codice o il QR" : "Aspetto la prima puntata"}</span>}
-            </>
-          ) : (
-            <>
-              <span className="pot-label">
-                {state.lastWin.names.length > 1 ? `${list(state.lastWin.names)} dividono` : `${state.lastWin.names[0]} vince`}
-              </span>
-              <strong key={"w" + hand} className="pot-amount won">{euro(state.lastWin.amount)}</strong>
-              <button className="link" disabled={busy} onClick={() => run({ type: "undoWin", hand })}>
-                C'è un errore? Annulla
-              </button>
-            </>
-          )}
-        </div>
+        <Centre state={state} game={game} dealer={dealer} busy={busy} onUndo={() => run({ type: "undoWin", hand: state.hand })} />
 
         <ul className="players">
-          {seated.map((p) => <PlayerRow key={p.id} p={p} isMe={p.id === me.id} />)}
+          {seated.map((p) => <PlayerRow key={p.id} p={p} game={game} isMe={p.id === me.id} isDealer={p === dealer} />)}
         </ul>
         {state.log[0] && (
           <button className="last" onClick={() => setOpen("log")}>
@@ -93,64 +73,11 @@ export function TableScreen({ table, state, me }: Props) {
           </div>
           <button className="pill light" onClick={() => setOpen("wallet")}>Modifica</button>
         </div>
-
-        {me.out ? (
-          <div className="out-box">
-            <p>Hai perso questa mano. Aspetta che chi ha vinto prenda il piatto.</p>
-            <button className="btn quiet" disabled={busy} onClick={() => run({ type: "unlose", hand })}>
-              Ho sbagliato, sono ancora in gioco
-            </button>
-          </div>
-        ) : (
-          <>
-            <form
-              className="bet"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void bet();
-              }}
-            >
-              <Cash value={amount} max={me.balance} onChange={setAmount} />
-              <div className="row">
-                <MoneyInput id="bet" label="Quanto punti" value={amount} clearable onChange={setAmount} />
-                <button className="btn dark" disabled={busy}>Punta</button>
-              </div>
-              <div className="shortcuts">
-                {toCall > 0 && (
-                  <button type="button" className="chip call" onClick={() => setAmount(formatNumber(toCall))}>
-                    Pareggia {formatNumber(toCall)}
-                  </button>
-                )}
-                <button type="button" className="chip" disabled={!me.balance} onClick={() => setAmount(formatNumber(me.balance))}>
-                  Tutto
-                </button>
-                {mine > 0 && (
-                  <button type="button" className="link" disabled={busy} onClick={() => run({ type: "unbet", hand })}>
-                    Riprendi {euro(me.bets[me.bets.length - 1])}
-                  </button>
-                )}
-              </div>
-            </form>
-            <div className="outcome">
-              <button className="btn lose" disabled={busy || pot === 0} onClick={() => run({ type: "lose", hand })}>Ho perso</button>
-              <button className="btn win" disabled={busy || pot === 0} onClick={() => setOpen("win")}>Ho vinto</button>
-            </div>
-          </>
-        )}
+        <Hand key={game.id} state={state} me={me} game={game} busy={busy} run={run} say={setToast} onChangeGame={() => setOpen("game")} />
       </section>
 
-      {toast && <p className="toast" role="alert">{toast}</p>}
       {open === "invite" && <Invite code={state.code} onClose={() => setOpen(null)} />}
-      {open === "win" && (
-        <Win
-          pot={pot} me={me} others={state.players.filter((p) => p.id !== me.id && !p.left)} busy={busy}
-          onClose={() => setOpen(null)}
-          onTake={async (ids) => {
-            await run({ type: "win", hand, with: ids });
-            setOpen(null);
-          }}
-        />
-      )}
+      {open === "game" && <GameSheet state={state} me={me} busy={busy} run={run} onClose={() => setOpen(null)} />}
       {open === "wallet" && (
         <Wallet
           me={me} busy={busy} onClose={() => setOpen(null)}
@@ -177,16 +104,82 @@ export function TableScreen({ table, state, me }: Props) {
           </ol>
         </Sheet>
       )}
+      <Toast text={toast} />
     </main>
   );
 }
 
-function PlayerRow({ p, isMe }: { p: PublicPlayer; isMe: boolean }) {
-  const bet = sum(p.bets);
-  const net = p.balance + bet - p.put;
-  const status = p.left ? "ha lasciato il tavolo" : p.out ? "ha perso la mano" : !p.online && !isMe ? "non collegato" : "";
+/** I fogli sono sopra a tutto: l'avviso è un popover, così si legge anche lì. */
+function Toast({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el?.showPopover) {
+      el.hidePopover();
+      if (text) el.showPopover();
+    }
+  }, [text]);
+  return <p ref={ref} className="toast" role="alert" popover="manual">{text}</p>;
+}
+
+function result(w: NonNullable<PublicTable["lastWin"]>): string {
+  const many = w.names.length > 1;
+  const who = list(w.names);
+  switch (w.kind) {
+    case "win": return `${who} ${many ? "vincono" : "vince"}`;
+    case "lose": return `${who} ${many ? "perdono" : "perde"}`;
+    case "push": return `${who}: pari`;
+    case "prize": return `${w.label} per ${who}`;
+    case "give": return `${w.names[0]} paga a ${w.names[1]}`;
+    case "bestia": return `${who} ${many ? "si dividono" : "prende"}`;
+    case "share": return "Piatto diviso fra tutti";
+  }
+}
+
+function Centre(props: { state: PublicTable; game: Game; dealer?: PublicPlayer; busy: boolean; onUndo: () => void }) {
+  const { state, game, dealer } = props;
+  const bets = sum(state.players.flatMap((p) => p.bets));
+  const w = state.lastWin;
+  const isPot = game.engine === "pot";
+  const amount = isPot || game.engine === "bank" ? bets : state.plate;
+  const undo = (
+    <button className="link" disabled={props.busy} onClick={props.onUndo}>{isPot ? "C'è un errore? Annulla" : "Annulla"}</button>
+  );
+
+  if (isPot && w && bets === 0) {
+    return (
+      <div className="pot" aria-live="polite">
+        <span className="pot-label">{w.names.length > 1 ? `${list(w.names)} dividono` : `${w.names[0]} vince`}</span>
+        <strong key={"w" + state.hand} className="pot-amount won">{euro(w.amount)}</strong>
+        {undo}
+      </div>
+    );
+  }
+  const alone = state.players.filter((p) => !p.left).length < 2;
+  const hint = alone ? "Invita gli altri con il codice o il QR"
+    : game.engine === "bank" ? (dealer ? "Aspetto le puntate" : "Manca chi tiene il banco")
+    : isPot ? "Aspetto la prima puntata" : "Mettete la quota per cominciare";
   return (
-    <li className={p.out || p.left ? "player is-out" : "player"}>
+    <div className="pot" aria-live="polite">
+      <span className="pot-label">
+        {isPot ? "Sul tavolo" : game.engine === "bank" ? (dealer ? `Puntate contro ${dealer.name}` : "Puntate") : "Nel piatto"}
+      </span>
+      <strong key={amount} className="pot-amount">{euro(amount)}</strong>
+      {!isPot && w ? <span className="result"><b>{result(w)} {euro(w.amount)}</b> {undo}</span> : amount === 0 && <span className="pot-hint">{hint}</span>}
+    </div>
+  );
+}
+
+function PlayerRow({ p, game, isMe, isDealer }: { p: PublicPlayer; game: Game; isMe: boolean; isDealer: boolean }) {
+  const bet = sum(p.bets);
+  const fed = sum(p.fed);
+  const net = p.balance + bet + fed - p.put;
+  const bank = game.engine === "bank";
+  const status = p.left ? "ha lasciato il tavolo"
+    : p.out ? (bank ? "sta" : game.lose === "Passo" ? "ha passato" : "ha perso la mano")
+    : !p.online && !isMe ? "non collegato" : "";
+  return (
+    <li className={(p.out && !bank) || p.left ? "player is-out" : "player"}>
       <span className="who">
         <b>{p.name}{isMe && " (tu)"}</b>
         <small>
@@ -195,7 +188,12 @@ function PlayerRow({ p, isMe }: { p: PublicPlayer; isMe: boolean }) {
           {status && ` · ${status}`}
         </small>
       </span>
-      {bet > 0 && <span className="stake"><Coin size={18} /> {euro(bet)}</span>}
+      {isDealer && <span className="badge">{game.dealer}</span>}
+      {bet > 0 ? (
+        <span className="stake"><Coin size={18} /> {game.engine === "plate" && "carta da "}{euro(bet)}</span>
+      ) : (
+        fed > 0 && <span className="stake soft">ha messo {euro(fed)}</span>
+      )}
     </li>
   );
 }
@@ -210,44 +208,23 @@ function describe(e: LogEntry): string {
     case "lose": return `${e.who} ha perso la mano`;
     case "unlose": return `${e.who} è ancora in gioco`;
     case "win": return e.names ? `${list(e.names)} dividono ${amount}` : `${e.who} vince ${amount}`;
-    case "undoWin": return `${e.who} annulla la vincita di ${amount}`;
+    case "undoWin": return `${e.who} annulla l'ultimo risultato (${amount})`;
+    case "stand": return `${e.who} sta`;
+    case "ask": return `${e.who} chiede carta da ${amount}`;
+    case "feed": return `${e.who} mette ${amount} nel piatto`;
+    case "wins": return `${e.names ? `${list(e.names)} vincono` : `${e.who} vince`} ${amount}`;
+    case "loses": return `${e.names ? `${list(e.names)} perdono` : `${e.who} perde`} ${amount}`;
+    case "push": return `${e.names ? list(e.names) : e.who}: pari, ${amount} restituiti`;
+    case "prize": return `${e.label} per ${list(e.names ?? [e.who])}: ${amount}`;
+    case "bestia": return `In bestia: ${list(e.names ?? [])}, ${amount} a testa`;
+    case "share": return `Piatto diviso fra tutti: ${amount}`;
+    case "give": return `${e.who} paga ${amount} a ${list(e.names ?? [])}`;
+    case "game": return `Si gioca a ${e.label}`;
+    case "dealer": return `${e.label}: ${e.who}`;
+    case "stake": return `${e.label}: ${amount}`;
     case "wallet": return `${e.who} ${(e.amount ?? 0) > 0 ? "aggiunge" : "toglie"} ${amount} ${(e.amount ?? 0) > 0 ? "al" : "dal"} portafogli`;
     case "leave": return `${e.who} lascia il tavolo con ${amount}`;
   }
-}
-
-function Win(props: {
-  pot: number; me: PublicPlayer; others: PublicPlayer[]; busy: boolean; onClose: () => void; onTake: (ids: string[]) => void;
-}) {
-  const [shared, setShared] = useState<string[]>([]);
-  const ids = shared.filter((id) => props.others.some((p) => p.id === id));
-  const share = Math.floor(props.pot / (ids.length + 1));
-  return (
-    <Sheet title="Hai vinto?" onClose={props.onClose}>
-      <p>Tutto quello che è sul tavolo passa nel portafogli di chi vince e si comincia una nuova mano.</p>
-      <button className="btn win big" disabled={props.busy} onClick={() => props.onTake(ids)}>
-        {ids.length ? `Dividi: circa ${euro(share)} a testa` : `Prendi ${euro(props.pot)}`}
-      </button>
-      {props.others.length > 0 && (
-        <div className="stack">
-          <span className="label">Pareggio? Tocca con chi dividi</span>
-          <div className="chips wrap">
-            {props.others.map((p) => {
-              const on = ids.includes(p.id);
-              return (
-                <button
-                  key={p.id} className={on ? "chip on" : "chip"} aria-pressed={on}
-                  onClick={() => setShared(on ? ids.filter((x) => x !== p.id) : [...ids, p.id])}
-                >
-                  {p.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </Sheet>
-  );
 }
 
 function Wallet(props: {
@@ -257,7 +234,7 @@ function Wallet(props: {
   const [value, setValue] = useState("");
   const [leaving, setLeaving] = useState(false);
   const cents = parseMoney(value) ?? 0;
-  const net = me.balance + sum(me.bets) - me.put;
+  const net = me.balance + sum(me.bets) + sum(me.fed) - me.put;
   return (
     <Sheet title="Il tuo portafogli" onClose={props.onClose}>
       <dl className="facts">

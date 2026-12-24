@@ -204,6 +204,48 @@ a.btn { line-height: 52px; }
   width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 600;
 }
 
+.toast:empty { display: none; }
+.toast { border: 0; margin: 0; right: auto; bottom: auto; }
+
+/* Giochi */
+.game-name { display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; min-height: 44px; }
+.game-name span { display: grid; min-width: 0; line-height: 1.2; }
+.game-name b { font-size: 1.0625rem; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-name small { color: var(--on-felt-soft); font-size: .875rem; }
+.bar { gap: 12px; }
+.badge { flex: none; margin-left: auto; font-size: .8125rem; font-weight: 700; color: var(--gold); border: 1.5px solid currentColor; border-radius: 6px; padding: 2px 8px; }
+.stake.soft { font-size: .9375rem; font-weight: 600; color: var(--on-felt-soft); }
+.result { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; align-items: center; }
+.result b { color: var(--gold); }
+.result .link { min-height: 44px; }
+.outcome.three { grid-template-columns: 1fr .7fr 1fr; }
+.outcome.three .btn { padding: 0 8px; }
+.outcome.common .btn { padding: 8px; line-height: 1.2; }
+.outcome.common .btn:nth-child(3):nth-last-child(2), .outcome.common .btn:last-child { grid-column: 1 / -1; }
+.games + h3, .sheet h3 { font-size: 1rem; }
+.payout { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
+.asked { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; font-size: 1.125rem; }
+.asked .link { font-size: 1rem; }
+.dealer { display: grid; gap: 12px; }
+.dealer ul { max-height: 36dvh; overflow-y: auto; }
+.dealer li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+.dealer li > span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.dealer li b { overflow: hidden; text-overflow: ellipsis; }
+.dealer small { color: var(--ink-soft); font-weight: 600; font-size: .9375rem; }
+.chip.take { background: #fbe4e0; color: #8d1d0f; }
+.chip.pay { background: var(--gold); color: #2d1c00; }
+.sheet-form { display: grid; gap: 16px; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.games li { display: grid; }
+.games button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--wash); min-height: 84px; }
+.games button:hover { background: #dfe9e4; }
+.games b { font-size: 1.0625rem; line-height: 1.2; }
+.games small { font-size: .875rem; color: var(--ink-soft); line-height: 1.3; }
+.tricks li { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+.segments { display: grid; grid-template-columns: 1.3fr 1.4fr 1fr 1fr 1fr; gap: 4px; }
+.segments button { min-height: 44px; border-radius: 10px; background: var(--wash); font-weight: 600; }
+.segments .on { background: var(--green); color: #fff; }
+
 /* Fogli che salgono dal basso */
 .sheet { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 30rem; max-height: 92dvh; border-radius: 20px 20px 0 0; background: var(--paper); color: var(--ink); animation: rise .2s ease-out; }
 .sheet::backdrop { background: rgb(5 25 19 / .65); }

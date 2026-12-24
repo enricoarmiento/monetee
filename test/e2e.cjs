@@ -39,7 +39,9 @@ const shots = process.argv[2];
   await a.getByLabel("Come ti chiami?").waitFor(); await snap(a, "2-siediti");
   await btn(a, "Aggiungi 50 euro").click(); await btn(a, "Aggiungi 2 centesimi").click();
   assert.equal(await a.getByLabel("Quanto metti nel portafogli?").inputValue(), "50,02");
-  await sit(a, "Anna", "20"); await snap(a, "3-sola");
+  await sit(a, "Anna", "20");
+  await a.getByRole("button", { name: /^Gioco libero/ }).click(); await btn(a, "Giochiamo a Gioco libero").click();
+  await a.locator(".sheet").waitFor({ state: "detached" }); await snap(a, "3-sola");
   await btn(a, "Invita").click(); await snap(a, "4-invito"); await btn(a, "Chiudi").click();
 
   await b.goto(BASE); await b.waitForLoadState("networkidle");

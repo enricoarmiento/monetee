@@ -160,7 +160,7 @@ function Stats(props: { stats: AdminStats; error: string; onRefresh: () => void;
                     <p><b>{t.code}</b>{t.online > 0 ? <em>{t.online} collegati ora</em> : <small>ultima attività {when(t.last)}</small>}</p>
                     <span>{t.names.join(", ")}</span>
                     <p>
-                      <small>Aperto {when(t.created)}, {t.hands === 1 ? "1 mano giocata" : `${t.hands} mani giocate`}</small>
+                      <small>{t.game ? `${t.game}. ` : ""}Aperto {when(t.created)}, {t.hands === 1 ? "1 mano giocata" : `${t.hands} mani giocate`}</small>
                       {asking !== t.code && (
                         <button className="link" aria-label={`Elimina ${t.code}`} onClick={() => setAsking(t.code)}>Elimina</button>
                       )}
