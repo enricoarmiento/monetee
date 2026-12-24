@@ -38,7 +38,7 @@ function Home() {
     <main className="gate">
       <header className="gate-head">
         <Coin size={72} />
-        <h1>Monetee</h1>
+        <h1>Spiccy</h1>
         <p>I soldi del tavolo, senza contanti. Tu giochi, lui tiene i conti.</p>
       </header>
       <div className="card">

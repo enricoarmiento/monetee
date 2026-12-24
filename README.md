@@ -1,4 +1,4 @@
-# Monetee
+# Spiccy
 
 Il portafogli condiviso per giocare con gli amici, a qualsiasi gioco: si crea un tavolo, si entra con un codice (o QR), si punta, e chi vince prende tutto. Niente account.
 
