@@ -1,6 +1,6 @@
 // Accesso alla pagina /admin. Il repository è pubblico: qui c'è solo l'impronta
 // SHA-256 di una password casuale lunga, da cui non si può risalire alla password.
-import type { AdminStats } from "../shared.ts";
+import { isCode, type AdminStats } from "../shared.ts";
 
 const USER = "admin";
 const PASSWORD_SHA256 = "480c57e6b4d2219859a7a7d81e1584cfdb5be099acfcc6c07fd0d8ee8958442c";
@@ -19,7 +19,7 @@ const reply = (body: unknown, status = 200, cookie?: string) =>
     headers: { "cache-control": "no-store", ...(cookie ? { "set-cookie": `${COOKIE}=${cookie}; ${COOKIE_FLAGS}` } : {}) },
   });
 
-export async function handleAdmin(request: Request, stats: () => Promise<AdminStats>): Promise<Response> {
+export async function handleAdmin(request: Request, stats: () => Promise<AdminStats>, remove: (code: string) => Promise<void>): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === "/api/admin/login" && request.method === "POST") {
     const body: any = await request.json().catch(() => null);
@@ -29,9 +29,16 @@ export async function handleAdmin(request: Request, stats: () => Promise<AdminSt
     return reply({ ok: true, stats: await stats() }, 200, `${password}; Max-Age=2592000`);
   }
   if (pathname === "/api/admin/logout" && request.method === "POST") return reply({ ok: true }, 200, "; Max-Age=0");
-  if (pathname === "/api/admin/stats" && request.method === "GET") {
+  const isStats = pathname === "/api/admin/stats" && request.method === "GET";
+  const isDelete = pathname === "/api/admin/delete" && request.method === "POST";
+  if (isStats || isDelete) {
     const cookie = request.headers.get("cookie")?.match(new RegExp(`(?:^|; )${COOKIE}=([^;]*)`))?.[1];
     if (!(await isPassword(cookie))) return reply({ ok: false }, 401);
+    if (isDelete) {
+      const body: any = await request.json().catch(() => null);
+      if (typeof body?.code !== "string" || !isCode(body.code)) return reply({ ok: false }, 400);
+      await remove(body.code);
+    }
     return reply({ ok: true, stats: await stats() });
   }
   return reply({ ok: false }, 404);

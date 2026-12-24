@@ -127,9 +127,18 @@ export class Rooms extends DurableObject {
     );
   }
 
+  async forget(code: string) {
+    await this.ctx.storage.delete("t:" + code);
+  }
+
   async alarm() {
+    await this.destroy();
+  }
+
+  async destroy() {
     for (const ws of (this.ctx as any).getWebSockets()) ws.close(1000, "expired");
     this.table = null;
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
 
@@ -206,10 +215,16 @@ async function adminStats(env: any): Promise<AdminStats> {
   return { tables: all.map((t) => ({ ...t, online: online.get(t.code) ?? 0 })) };
 }
 
+/** Cancella per sempre un tavolo, anche dall'elenco. */
+async function removeTable(env: any, code: string) {
+  await env.ROOMS.get(env.ROOMS.idFromName(code)).destroy();
+  await env.ROOMS.get(env.ROOMS.idFromName(REGISTRY)).forget(code);
+}
+
 /** Gestisce /api/*; restituisce null per tutto il resto. */
 export async function handleApi(request: Request, env: any): Promise<Response | null> {
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith("/api/admin/")) return handleAdmin(request, () => adminStats(env));
+  if (pathname.startsWith("/api/admin/")) return handleAdmin(request, () => adminStats(env), (code) => removeTable(env, code));
   if (!pathname.startsWith("/api/tables")) return null;
   const room = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
 

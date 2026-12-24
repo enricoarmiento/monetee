@@ -35,6 +35,19 @@ export function Admin() {
     return (
       <Stats
         stats={stats} error={error} onRefresh={load}
+        onDelete={async (code) => {
+          try {
+            const res = await fetch("/api/admin/delete", {
+              method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }),
+            });
+            if (res.status === 401) return setView("login");
+            if (!res.ok) throw new Error();
+            setStats((await res.json()).stats);
+            setError("");
+          } catch {
+            setError(`Non sono riuscito a eliminare il tavolo ${code}. Riprova.`);
+          }
+        }}
         onExit={async () => {
           await fetch("/api/admin/logout", { method: "POST" }).catch(() => null);
           location.assign("/");
@@ -91,8 +104,10 @@ function Login({ onDone }: { onDone: (s: AdminStats) => void }) {
   );
 }
 
-function Stats(props: { stats: AdminStats; error: string; onRefresh: () => void; onExit: () => void }) {
+function Stats(props: { stats: AdminStats; error: string; onRefresh: () => void; onExit: () => void; onDelete: (code: string) => Promise<void> }) {
   const { tables } = props.stats;
+  const [asking, setAsking] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const people = new Map<string, { name: string; tables: number }>();
   for (const t of tables) {
     for (const name of t.names) {
@@ -144,7 +159,34 @@ function Stats(props: { stats: AdminStats; error: string; onRefresh: () => void;
                   <li key={t.code}>
                     <p><b>{t.code}</b>{t.online > 0 ? <em>{t.online} collegati ora</em> : <small>ultima attività {when(t.last)}</small>}</p>
                     <span>{t.names.join(", ")}</span>
-                    <small>Aperto {when(t.created)}, {t.hands === 1 ? "1 mano giocata" : `${t.hands} mani giocate`}</small>
+                    <p>
+                      <small>Aperto {when(t.created)}, {t.hands === 1 ? "1 mano giocata" : `${t.hands} mani giocate`}</small>
+                      {asking !== t.code && (
+                        <button className="link" aria-label={`Elimina ${t.code}`} onClick={() => setAsking(t.code)}>Elimina</button>
+                      )}
+                    </p>
+                    {asking === t.code && (
+                      <div className="stack">
+                        <span>
+                          Il tavolo sparisce per tutti, con portafogli e puntate.
+                          {t.online > 0 && " C'è ancora qualcuno collegato."} Non si può annullare.
+                        </span>
+                        <div className="outcome">
+                          <button className="btn quiet" onClick={() => setAsking("")}>Tienilo</button>
+                          <button
+                            className="btn danger" disabled={deleting}
+                            onClick={async () => {
+                              setDeleting(true);
+                              await props.onDelete(t.code);
+                              setDeleting(false);
+                              setAsking("");
+                            }}
+                          >
+                            Elimina {t.code}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
