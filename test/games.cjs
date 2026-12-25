@@ -58,6 +58,19 @@ const GAMES = {
     await snap(a, "prese"); await a.getByRole("button", { name: /^Conferma/ }).click(); await wallet(a, "21"); await wallet(b, "20"); await wallet(c, "16"); await centre(b, "3");
     await btn(b, "Scegli un altro gioco").count(); await b.locator(".game-name").click(); await snap(b, "dividi"); await b.getByRole("button", { name: /^Smettiamo/ }).click(); await wallet(b, "21");
   },
+  "Cavalli da Monticchio": async ({ a, b, c, snap }) => {
+    const horse = (p, n) => btn(p, "Cavallo " + n);
+    await a.locator(".horses button").nth(7).waitFor(); assert.equal(await b.locator(".horses button").count(), 8);
+    await btn(b, "Punta").click(); await b.getByText("Prima scegli un cavallo").waitFor();
+    for (const [p, h, v] of [[a, 3, "1"], [b, 3, "1"], [c, 5, "3"], [c, 7, "1"]]) { await horse(p, h).click(); await amount(p, v); if (v === "3") await snap(p, "punta"); await btn(p, "Punta sul " + h).click(); await p.waitForFunction(() => document.querySelector("#bet").value === ""); if (h === 5) await horse(p, 5).click(); }
+    await centre(a, "6"); await snap(a, "giudice"); await btn(a, "Partiti! Chiudi le puntate").click();
+    await b.getByText("corsa partita!").waitFor(); await snap(b, "aspetta");
+    await horse(a, 3).click(); await horse(a, 1).click(); await horse(a, 8).click(); await snap(a, "arrivo");
+    await btn(a, "Conferma l'arrivo").click(); await wallet(a, "22"); await wallet(b, "22"); await wallet(c, "16"); await b.waitForTimeout(400);
+    assert.ok(await b.evaluate(() => document.querySelector(".pot .link").getBoundingClientRect().bottom <= document.querySelector(".players").getBoundingClientRect().top + 1), "risultato sovrapposto");
+    await b.waitForTimeout(4000); await snap(b, "fine"); await snap(c, "fine2");
+    await btn(b, "Annulla").click(); await wallet(c, "16"); await wallet(b, "19"); await a.getByText("Quando arrivano").waitFor();
+  },
   "Poker": async ({ a, b, c, snap }) => {
     for (const p of [a, b]) { await p.getByRole("button", { name: /^(Invito|Vedo) 1$/ }).click(); await btn(p, "Punta").click(); await wallet(p, "19"); }
     await btn(c, "Passo").click(); await a.getByText("ha passato").waitFor(); await snap(a, "tavolo");
@@ -88,7 +101,9 @@ const GAMES = {
         await btn(p, "Siediti al tavolo").click(); await p.locator(".wallet-amount").waitFor();
         if (p === a) {
           await snap(a, "giochi"); await a.getByRole("button", { name: new RegExp("^" + name) }).click();
-          await a.locator("#stake").fill("1"); await snap(a, "scelta"); await btn(a, "Giochiamo a " + name).click(); await closed(a);
+          await a.locator("#stake").fill("1");
+          if (name.startsWith("Cavalli")) for (let i = 0; i < 2; i++) await btn(a, "Un cavallo in più").click();
+          await snap(a, "scelta"); await btn(a, "Giochiamo a " + name).click(); await closed(a);
         }
       }
       await GAMES[name]({ a, b, c, snap });

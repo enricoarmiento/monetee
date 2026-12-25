@@ -103,6 +103,7 @@ export function Hand(props: HandProps) {
     case "pot": return <PotHand {...props} />;
     case "bank": return props.state.dealer === props.me.id ? <DealerHand {...props} /> : <BankHand {...props} />;
     case "plate": return <PlateHand {...props} />;
+    case "race": return <RaceHand {...props} />;
     case "common": return <CommonHand {...props} />;
     default: return <CollectHand {...props} />;
   }
@@ -334,6 +335,107 @@ function PlateHand(props: HandProps) {
       </div>
     </>
   );
+}
+
+// --- Corsa di cavalli -------------------------------------------------------
+
+/** Quanto c'è su ogni cavallo. */
+export const onHorse = (p: PublicPlayer, horse: number) => sum(p.bets.filter((_, i) => p.on[i] === horse));
+
+function RaceHand(props: HandProps) {
+  const { state, me, busy, run } = props;
+  const { hand, race } = state;
+  const a = useAmount(props);
+  const [horse, setHorse] = useState<number | null>(null);
+  const [order, setOrder] = useState<number[]>([]);
+  const judge = present(state).find((p) => p.id === state.dealer);
+  const judging = judge?.id === me.id;
+  const pot = sum(state.players.map(total));
+
+  const grid = (picked: (h: number) => string | null, onPick: (h: number) => void) => (
+    <div className="horses" role="group" aria-label="Cavalli">
+      {Array.from({ length: race.horses }, (_, i) => i + 1).map((h) => {
+        const money = sum(state.players.map((p) => onHorse(p, h)));
+        const mark = picked(h);
+        return (
+          <button
+            key={h} type="button" className={mark !== null ? "on" : ""} aria-pressed={mark !== null}
+            aria-label={`Cavallo ${h}${mark ? `, ${mark} posto` : ""}`} onClick={() => onPick(h)}
+          >
+            <b>{h}</b>
+            <small>{mark || (money ? euro(money) : "libero")}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (!judge) {
+    return (
+      <div className="out-box">
+        <p>Manca il giudice, che segna l'arrivo. Sceglietelo per continuare.</p>
+        <button className="btn dark" onClick={props.onChangeGame}>Scegli il giudice</button>
+      </div>
+    );
+  }
+  if (race.closed && !judging) {
+    return (
+      <div className="out-box">
+        <p><b>Puntate chiuse, corsa partita!</b></p>
+        <p>{me.bets.length ? `Hai puntato ${mine(me)}. ` : ""}Aspetta che {judge.name} segni l'arrivo.</p>
+      </div>
+    );
+  }
+  if (race.closed) {
+    const left = race.places - order.length;
+    return (
+      <>
+        <p>{left ? <>Corsa partita. Quando arrivano, tocca il cavallo <b>{order.length + 1}° classificato</b>.</> : "Controlla l'ordine e conferma. Per correggere, tocca di nuovo un cavallo."}</p>
+        {grid(
+          (h) => (order.includes(h) ? `${order.indexOf(h) + 1}°` : null),
+          (h) => setOrder(order.includes(h) ? order.filter((x) => x !== h) : left ? [...order, h] : order),
+        )}
+        <button
+          className="btn win big" disabled={busy || left > 0}
+          onClick={async () => { if (await run({ type: "arrival", hand, order })) setOrder([]); }}
+        >
+          Conferma l'arrivo
+        </button>
+        <button className="link center" disabled={busy} onClick={async () => { if (await run({ type: "gate", hand, closed: false })) setOrder([]); }}>
+          Riapri le puntate
+        </button>
+      </>
+    );
+  }
+  const chosen = horse && horse <= race.horses ? horse : null;
+  const bet = async () => {
+    if (!chosen) return props.say("Prima scegli un cavallo.");
+    if (a.check() && (await run({ type: "bet", hand, amount: a.cents, horse: chosen }))) a.setValue("");
+  };
+  return (
+    <>
+      {grid((h) => (h === chosen ? "" : null), (h) => setHorse(h === chosen ? null : h))}
+      <Amount
+        me={me} value={a.value} onChange={a.setValue} onSubmit={bet} submit={{ label: chosen ? `Punta sul ${chosen}` : "Punta", disabled: busy }}
+        chips={
+          <>
+            {state.stake > 0 && <Chip label={`Solita ${formatNumber(state.stake)}`} amount={state.stake} max={me.balance} onPick={a.setValue} />}
+            <TakeBack {...props} />
+          </>
+        }
+      />
+      {judging && (
+        <button className="btn win" disabled={busy || pot === 0} onClick={() => run({ type: "gate", hand, closed: true })}>
+          Partiti! Chiudi le puntate
+        </button>
+      )}
+    </>
+  );
+}
+
+/** "2 € sul 3 e 1 € sul 5" */
+export function mine(p: PublicPlayer): string {
+  return [...new Set(p.on)].sort((x, y) => x - y).map((h) => `${euro(onHorse(p, h))} sul ${h}`).join(" e ");
 }
 
 // --- Piatto comune: cucù, saltacavallo, stoppa ------------------------------

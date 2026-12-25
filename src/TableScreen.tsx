@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Cash, Coin, MoneyInput, Sheet } from "./bits";
 import { GameSheet } from "./GameSheet";
 import { gameById, type Game } from "./games";
-import { Hand } from "./hands";
+import { Hand, mine } from "./hands";
 import { euro, formatNumber, parseMoney, sum, type Action, type LogEntry, type PublicPlayer, type PublicTable } from "./shared";
 import type { useTable } from "./useTable";
 
@@ -133,6 +133,7 @@ function result(w: NonNullable<PublicTable["lastWin"]>): string {
     case "give": return `${w.names[0]} paga a ${w.names[1]}`;
     case "bestia": return `${who} ${many ? "si dividono" : "prende"}`;
     case "share": return "Piatto diviso fra tutti";
+    case "race": return w.label ?? "";
   }
 }
 
@@ -141,7 +142,8 @@ function Centre(props: { state: PublicTable; game: Game; dealer?: PublicPlayer; 
   const bets = sum(state.players.flatMap((p) => p.bets));
   const w = state.lastWin;
   const isPot = game.engine === "pot";
-  const amount = isPot || game.engine === "bank" ? bets : state.plate;
+  const isRace = game.engine === "race";
+  const amount = isPot || isRace || game.engine === "bank" ? bets : state.plate;
   const undo = (
     <button className="link" disabled={props.busy} onClick={props.onUndo}>{isPot ? "C'è un errore? Annulla" : "Annulla"}</button>
   );
@@ -155,14 +157,29 @@ function Centre(props: { state: PublicTable; game: Game; dealer?: PublicPlayer; 
       </div>
     );
   }
+  if (isRace && w && bets === 0) {
+    return (
+      <div className="pot" aria-live="polite">
+        <span className="pot-label">Arrivo</span>
+        <strong key={"r" + state.hand} className="arrival won">{w.label!.split(", ").map((x) => <span key={x}>{x}</span>)}</strong>
+        <span className="gains">
+          {w.kind === "push" ? "Nessuno aveva puntato sui piazzati: puntate restituite" : w.gains!.map((g) => (
+            <span key={g.name}>{g.name} <b className={g.amount < 0 ? "down" : "up"}>{g.amount > 0 ? "+" : ""}{formatNumber(g.amount)}</b></span>
+          ))}
+        </span>
+        {undo}
+      </div>
+    );
+  }
   const alone = state.players.filter((p) => !p.left).length < 2;
   const hint = alone ? "Invita gli altri con il codice o il QR"
     : game.engine === "bank" ? (dealer ? "Aspetto le puntate" : "Manca chi tiene il banco")
+    : isRace ? (dealer ? "Scegliete il cavallo e puntate" : "Manca il giudice")
     : isPot ? "Aspetto la prima puntata" : "Mettete la quota per cominciare";
   return (
     <div className="pot" aria-live="polite">
       <span className="pot-label">
-        {isPot ? "Sul tavolo" : game.engine === "bank" ? (dealer ? `Puntate contro ${dealer.name}` : "Puntate") : "Nel piatto"}
+        {isRace ? (state.race.closed ? "Corsa partita, in gioco" : `${state.race.horses} cavalli, in gioco`) : isPot ? "Sul tavolo" : game.engine === "bank" ? (dealer ? `Puntate contro ${dealer.name}` : "Puntate") : "Nel piatto"}
       </span>
       <strong key={amount} className="pot-amount">{euro(amount)}</strong>
       {!isPot && w ? <span className="result"><b>{result(w)} {euro(w.amount)}</b> {undo}</span> : amount === 0 && <span className="pot-hint">{hint}</span>}
@@ -190,7 +207,7 @@ function PlayerRow({ p, game, isMe, isDealer }: { p: PublicPlayer; game: Game; i
       </span>
       {isDealer && <span className="badge">{game.dealer}</span>}
       {bet > 0 ? (
-        <span className="stake"><Coin size={18} /> {game.engine === "plate" && "carta da "}{euro(bet)}</span>
+        <span className="stake"><Coin size={18} /> {game.engine === "race" ? mine(p) : <>{game.engine === "plate" && "carta da "}{euro(bet)}</>}</span>
       ) : (
         fed > 0 && <span className="stake soft">ha messo {euro(fed)}</span>
       )}
@@ -203,12 +220,15 @@ function describe(e: LogEntry): string {
   switch (e.type) {
     case "join": return `${e.who} si siede con ${amount}`;
     case "back": return `${e.who} è di nuovo al tavolo`;
-    case "bet": return `${e.who} punta ${amount}`;
+    case "bet": return `${e.who} punta ${amount}${e.label ? ` sul ${e.label}` : ""}`;
     case "unbet": return `${e.who} riprende ${amount}`;
     case "lose": return `${e.who} ha perso la mano`;
     case "unlose": return `${e.who} è ancora in gioco`;
     case "win": return e.names ? `${list(e.names)} dividono ${amount}` : `${e.who} vince ${amount}`;
     case "undoWin": return `${e.who} annulla l'ultimo risultato (${amount})`;
+    case "gate": return "Corsa partita, puntate chiuse";
+    case "ungate": return `${e.who} riapre le puntate`;
+    case "arrival": return `Arrivo: ${e.label}`;
     case "stand": return `${e.who} sta`;
     case "ask": return `${e.who} chiede carta da ${amount}`;
     case "feed": return `${e.who} mette ${amount} nel piatto`;

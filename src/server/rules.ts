@@ -1,6 +1,6 @@
 // Le regole del tavolo: funzioni pure, senza rete né storage.
 // Invariante: portafogli + puntate + piatto = soldi messi da tutti.
-import { GAMES, gameById, prizeAmount, type Engine } from "../games.ts";
+import { DEFAULT_RACE, GAMES, gameById, MAX_HORSES, MIN_HORSES, PLACES, prizeAmount, type Engine, type Race } from "../games.ts";
 import { MAX_AMOUNT, NAME_MAX, sum, type Action, type LogEntry, type PublicTable } from "../shared.ts";
 
 export type Player = {
@@ -10,6 +10,7 @@ export type Player = {
   balance: number;
   put: number;
   bets: number[];
+  on: number[];
   fed: number[];
   out: boolean;
   left: boolean;
@@ -19,7 +20,7 @@ export type Player = {
 
 type Outcome = NonNullable<PublicTable["lastWin"]> & {
   /** Di quanto è cambiato ogni portafogli, e le puntate da rimettere se si annulla. */
-  changes: { id: string; delta: number; bets?: number[]; out?: boolean }[];
+  changes: { id: string; delta: number; bets?: number[]; on?: number[]; out?: boolean }[];
   plate: number;
   round: Table["round"];
   counted: number;
@@ -37,6 +38,7 @@ export type Table = {
   dealer: string | null;
   /** Soldi comuni, non più riconducibili a un giocatore. */
   plate: number;
+  race: Race;
   /** Premi già assegnati nel giro in corso. */
   round: { base: number; claimed: string[] } | null;
   players: Player[];
@@ -53,8 +55,9 @@ export function upgrade(t: any): Table {
     stake: t.stake ?? 0,
     dealer: t.dealer ?? null,
     plate: t.plate ?? 0,
+    race: t.race ?? DEFAULT_RACE,
     round: t.round ?? null,
-    players: t.players.map((p: any) => ({ ...p, fed: p.fed ?? [] })),
+    players: t.players.map((p: any) => ({ ...p, on: p.on ?? [], fed: p.fed ?? [] })),
     lastWin: t.lastWin?.changes ? t.lastWin : null,
   };
 }
@@ -72,7 +75,7 @@ const LOG_SIZE = 60;
 const MAX_BETS = 200;
 
 export const newTable = (code: string): Table => ({
-  code, v: 1, hand: 1, wins: 0, game: null, stake: 0, dealer: null, plate: 0, round: null, players: [], lastWin: null, log: [],
+  code, v: 1, hand: 1, wins: 0, game: null, stake: 0, dealer: null, plate: 0, race: DEFAULT_RACE, round: null, players: [], lastWin: null, log: [],
 });
 
 /** Totale delle puntate aperte (il piatto comune è a parte). */
@@ -122,7 +125,7 @@ export function join(t: Table, req: Join, newId: string, isOnline: (id: string) 
   if (t.players.length >= MAX_PLAYERS) throw new RuleError("Il tavolo è pieno.");
   const wallet = checkAmount(req.wallet);
   const player: Player = {
-    id: newId, token: req.token, name, balance: wallet, put: wallet, bets: [], fed: [], out: false, left: false, ops: [],
+    id: newId, token: req.token, name, balance: wallet, put: wallet, bets: [], on: [], fed: [], out: false, left: false, ops: [],
   };
   t.players.push(player);
   note(t, { t: now, type: "join", who: name, amount: wallet });
@@ -149,6 +152,14 @@ function split(total: number, among: Player[]) {
   return among.map((p, i) => ({ id: p.id, delta: share + (i < extra ? 1 : 0) }));
 }
 
+/** Divide secondo i pesi; i centesimi che avanzano vanno uno a testa ai primi. */
+function shareOut(total: number, weights: number[]): number[] {
+  const all = sum(weights);
+  const parts = weights.map((w) => Math.floor((total * w) / all));
+  for (let left = total - sum(parts), i = 0; left > 0; left--, i++) parts[i % parts.length]++;
+  return parts;
+}
+
 function settleUp(t: Table, o: Omit<Outcome, "round" | "counted">, finished = true) {
   for (const c of o.changes) t.players.find((p) => p.id === c.id)!.balance += c.delta;
   t.plate += o.plate;
@@ -160,7 +171,7 @@ function settleUp(t: Table, o: Omit<Outcome, "round" | "counted">, finished = tr
 const NEEDS: Partial<Record<Action["type"], Engine[]>> = {
   win: ["pot"], lose: ["pot"], stand: ["bank"], settle: ["bank"], answer: ["plate"],
   take: ["common"], give: ["common"], sweep: ["common"],
-  feed: ["plate", "prizes", "bestia", "common"], prize: ["prizes"], bestia: ["bestia"], bet: ["pot", "bank", "plate"],
+  feed: ["plate", "prizes", "bestia", "common"], prize: ["prizes"], bestia: ["bestia"], bet: ["pot", "bank", "plate", "race"], gate: ["race"], arrival: ["race"],
 };
 
 export function act(t: Table, me: Player, a: Action, now: number): void {
@@ -168,6 +179,8 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
   if ("hand" in a && a.hand !== t.hand) throw new RuleError("Il tavolo è appena cambiato: controlla e riprova.", "stale");
   const game = gameById(t.game);
   const engine = game.engine;
+  /** Giochi in cui il risultato chiude tutte le puntate insieme. */
+  const wholeHand = engine === "pot" || engine === "race";
   if (NEEDS[a.type] && !NEEDS[a.type]!.includes(engine)) throw new RuleError(`A ${game.name} non si può.`);
 
   switch (a.type) {
@@ -182,15 +195,21 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
         if (me.bets.length) throw new RuleError("Prima chiudi la carta che hai chiesto.");
         if (amount > t.plate - pot(t)) throw new RuleError("Nel piatto non c'è così tanto.");
       }
+      if (engine === "race") {
+        if (t.race.closed) throw new RuleError("Le puntate sono chiuse: la corsa è partita.");
+        if (!Number.isInteger(a.horse) || a.horse! < 1 || a.horse! > t.race.horses) throw new RuleError("Scegli un cavallo.");
+      }
       if (me.out) throw new RuleError(engine === "bank" ? "Hai detto “sto”." : "Sei fuori da questa mano.");
       if (amount > me.balance) throw new RuleError("Non hai abbastanza soldi nel portafogli.");
       if (me.bets.length >= MAX_BETS) throw new RuleError("Troppe puntate in questa mano.");
       me.balance -= amount;
       me.bets.push(amount);
-      if (engine === "pot") t.lastWin = null;
-      return note(t, { t: now, type: game.bet === "Carta" ? "ask" : "bet", who, amount });
+      if (engine === "race") me.on.push(a.horse!);
+      if (wholeHand) t.lastWin = null;
+      return note(t, { ...(engine === "race" ? { label: `cavallo ${a.horse}` } : {}), t: now, type: game.bet === "Carta" ? "ask" : "bet", who, amount });
     }
     case "unbet": {
+      if (engine === "race" && t.race.closed) throw new RuleError("Le puntate sono chiuse: la corsa è partita.");
       const fromPlate = me.bets.length === 0;
       const amount = fromPlate ? me.fed.at(-1) : me.bets.at(-1);
       if (amount === undefined) throw new RuleError("Non hai niente da riprendere.");
@@ -200,6 +219,7 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
         t.plate -= amount;
       } else {
         me.bets.pop();
+        me.on.pop();
         if (engine === "pot" ? pot(t) === 0 : me.bets.length === 0) {
           for (const p of engine === "pot" ? t.players : [me]) p.out = false;
         }
@@ -374,7 +394,7 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
     case "undoWin": {
       const w = t.lastWin;
       const seat = (id: string) => t.players.find((p) => p.id === id)!;
-      if (!w || (engine === "pot" && pot(t) > 0) || w.changes.some((c) => c.bets?.length && seat(c.id).bets.length)) {
+      if (!w || (wholeHand && pot(t) > 0) || w.changes.some((c) => c.bets?.length && seat(c.id).bets.length)) {
         throw new RuleError("Non si può più annullare: il gioco è andato avanti.");
       }
       const reserved = engine === "plate" ? pot(t) + sum(w.changes.flatMap((c) => c.bets ?? [])) : 0;
@@ -386,13 +406,14 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
       for (const c of w.changes) {
         const p = seat(c.id);
         p.balance -= c.delta;
-        if (c.bets) Object.assign(p, { bets: c.bets, out: c.out ?? false });
+        if (c.bets) Object.assign(p, { bets: c.bets, on: c.on ?? [], out: c.out ?? false });
       }
       t.plate -= w.plate;
       t.round = w.round;
       t.wins = Math.max(0, t.wins - w.counted);
       t.lastWin = null;
-      if (engine === "pot") t.hand++;
+      if (wholeHand) t.hand++;
+      if (engine === "race") t.race = { ...t.race, closed: true };
       return note(t, { t: now, type: "undoWin", who, amount: w.amount });
     }
     case "setup": {
@@ -402,6 +423,17 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
       }
       const dealer = !next.dealer || a.dealer === null ? null : seated(t, a.dealer);
       if (next.engine === "bank" && !dealer) throw new RuleError("Scegliete chi tiene il banco.");
+      if (next.engine === "race") {
+        const { horses, places, split } = a.race ?? t.race;
+        if (!dealer) throw new RuleError("Scegliete chi fa il giudice.");
+        if (!Number.isInteger(horses) || horses < MIN_HORSES || horses > MAX_HORSES || !PLACES[places] || !["equal", "stake"].includes(split)) {
+          throw new RuleError("Richiesta non valida.", "bad_request");
+        }
+        if (places >= horses) throw new RuleError("Devono pagare meno posti dei cavalli in gara.");
+        const same = horses === t.race.horses && places === t.race.places && split === t.race.split;
+        if (!same && pot(t) > 0) throw new RuleError("Ci sono puntate aperte: cambiate la corsa dopo l'arrivo.");
+        if (!same) t.race = { horses, places, split, closed: false };
+      }
       const changesGame = next.id !== t.game;
       const changesDealer = (dealer?.id ?? null) !== t.dealer;
       if ((changesGame || (changesDealer && engine === "bank")) && pot(t) > 0) {
@@ -419,6 +451,53 @@ export function act(t: Table, me: Player, a: Action, now: number): void {
       t.game = next.id;
       t.stake = a.stake;
       t.dealer = dealer?.id ?? null;
+      return;
+    }
+    case "gate": {
+      if (t.dealer !== me.id) throw new RuleError("Solo il giudice può farlo.");
+      const closed = a.closed === true;
+      if (closed && pot(t) === 0) throw new RuleError("Nessuno ha ancora puntato.");
+      if (closed === t.race.closed) return;
+      t.race = { ...t.race, closed };
+      return note(t, { t: now, type: closed ? "gate" : "ungate", who });
+    }
+    case "arrival": {
+      if (t.dealer !== me.id) throw new RuleError("Solo il giudice può segnare l'arrivo.");
+      if (!t.race.closed) throw new RuleError("Prima chiudi le puntate.");
+      const { horses, places, split: how } = t.race;
+      const order: unknown = a.order;
+      if (!Array.isArray(order) || order.length !== places || new Set(order).size !== places
+        || order.some((h) => !Number.isInteger(h) || h < 1 || h > horses)) {
+        throw new RuleError("Segna un cavallo diverso per ogni posto.", "bad_request");
+      }
+      const total = pot(t);
+      if (total === 0) throw new RuleError("Nessuno ha puntato.");
+      const betOn = (p: Player, h: number) => sum(p.bets.filter((_, i) => p.on[i] === h));
+      // I posti su cui nessuno ha puntato lasciano la loro parte agli altri.
+      const paid = order
+        .map((h, i) => ({ pct: PLACES[places][i], backers: t.players.map((p) => ({ p, bet: betOn(p, h) })).filter((x) => x.bet > 0) }))
+        .filter((x) => x.backers.length);
+      const label = order.map((h, i) => `${i + 1}° cavallo ${h}`).join(", ");
+      const back = new Map<Player, number>();
+      const give = (p: Player, n: number) => back.set(p, (back.get(p) ?? 0) + n);
+      if (!paid.length) for (const p of t.players) give(p, sum(p.bets));
+      else {
+        const lost = total - sum(paid.flatMap((x) => x.backers.map((b) => b.bet)));
+        const parts = shareOut(lost, paid.map((x) => x.pct));
+        paid.forEach((x, i) => {
+          const wins = shareOut(parts[i], x.backers.map((b) => (how === "equal" ? 1 : b.bet)));
+          x.backers.forEach((b, j) => give(b.p, b.bet + wins[j]));
+        });
+      }
+      const changes = t.players.filter((p) => p.bets.length).map((p) => ({ id: p.id, delta: back.get(p) ?? 0, bets: p.bets, on: p.on, out: false }));
+      const gains = t.players.filter((p) => p.bets.length).map((p) => ({ name: p.name, amount: (back.get(p) ?? 0) - sum(p.bets) }));
+      for (const p of t.players) Object.assign(p, { bets: [], on: [] });
+      settleUp(t, { kind: paid.length ? "race" : "push", names: gains.filter((g) => g.amount > 0).map((g) => g.name), amount: total, label, gains, changes, plate: 0 });
+      t.race = { ...t.race, closed: false };
+      t.hand++;
+      note(t, { t: now, type: "arrival", who, label });
+      for (const g of gains) if (g.amount > 0) note(t, { t: now, type: "wins", who: g.name, amount: g.amount });
+      if (!paid.length) note(t, { t: now, type: "push", who, names: gains.map((g) => g.name), amount: total });
       return;
     }
     case "wallet": {
@@ -454,15 +533,16 @@ export function publicView(t: Table, online: Set<string>): PublicTable {
     code: t.code,
     v: t.v,
     hand: t.hand,
-    players: t.players.map(({ id, name, balance, put, bets, fed, out, left }) => ({
-      id, name, balance, put, bets, fed, out, left, online: online.has(id),
+    players: t.players.map(({ id, name, balance, put, bets, on, fed, out, left }) => ({
+      id, name, balance, put, bets, on, fed, out, left, online: online.has(id),
     })),
     game: t.game,
     stake: t.stake,
     dealer: t.dealer,
     plate: t.plate,
+    race: t.race,
     round: t.round,
-    lastWin: t.lastWin && { kind: t.lastWin.kind, amount: t.lastWin.amount, names: t.lastWin.names, label: t.lastWin.label },
+    lastWin: t.lastWin && { gains: t.lastWin.gains, kind: t.lastWin.kind, amount: t.lastWin.amount, names: t.lastWin.names, label: t.lastWin.label },
     log: t.log,
   };
 }

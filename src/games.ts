@@ -1,12 +1,13 @@
-// I modelli di gioco. Ognuno usa una di sei meccaniche per muovere i soldi:
+// I modelli di gioco. Ognuno usa una di sette meccaniche per muovere i soldi:
 //  pot     si punta tutti insieme, chi vince prende tutto
 //  bank    ognuno punta contro il mazziere, che incassa o paga
 //  plate   un piatto comune: si chiede carta per un importo, lo si vince o lo si aggiunge
 //  prizes  si raccolgono le quote e si vincono premi in percentuale
 //  common  un piatto comune in cui si mette, da cui si prende, e che alla fine va a uno solo
+//  race    si punta su un cavallo, il giudice segna l'arrivo
 //  bestia  tre prese da un terzo di piatto, chi non prende rimette il piatto
 
-export type Engine = "pot" | "bank" | "plate" | "prizes" | "bestia" | "common";
+export type Engine = "pot" | "bank" | "plate" | "prizes" | "bestia" | "common" | "race";
 export type Prize = { key: string; label: string; /** 0 = tutto quello che resta */ pct: number };
 
 export type Game = {
@@ -64,6 +65,11 @@ export const GAMES: Game[] = [
     id: "stoppa", name: "Stoppa", tagline: "Beccata, punto piccolo e punto grosso", engine: "common", dealer: "Mazziere", puglia: true,
     how: "Ognuno mette la beccata nel piatto, poi si punta e si rilancia. Chi vince il punto piccolo, o il mazziere se passano tutti, prende la cifra concordata. Chi vince il punto grosso prende tutto il resto. Per la stoppata finale ognuno paga direttamente chi ha chiuso.",
     stakeLabel: "Beccata", stakeChip: "Beccata", feed: "Metti", take: "Punto piccolo", give: "Pago la stoppata", win: "Punto grosso: prendo il piatto",
+  },
+  {
+    id: "cavalli", name: "Cavalli da Monticchio", tagline: "Si punta sul cavallo, il giudice segna l'arrivo", engine: "race", dealer: "Giudice",
+    how: "La corsa la fate voi sul tavolo. Ognuno punta sul cavallo che vuole, anche su più di uno, e più persone possono scegliere lo stesso. Il giudice chiude le puntate alla partenza e poi segna l'arrivo. Chi ha puntato su un cavallo piazzato riprende la puntata e si divide con gli altri che l'hanno scelto i soldi di chi ha perso.",
+    stakeLabel: "Puntata abituale", stakeChip: "Solita", bet: "Punta",
   },
   {
     id: "poker", name: "Poker", tagline: "Texas, all'italiana, teresina", engine: "pot", dealer: "Mazziere",
@@ -133,3 +139,13 @@ export const gameById = (id: string | null | undefined): Game =>
 export function prizeAmount(prize: Prize, plate: number, base: number, isLast: boolean): number {
   return isLast || prize.pct === 0 ? plate : Math.min(plate, Math.floor((base * prize.pct) / 100));
 }
+
+export const MIN_HORSES = 2;
+export const MAX_HORSES = 20;
+
+/** Quanto va a ogni posto, in percentuale, secondo quanti posti pagano. */
+export const PLACES: Record<number, number[]> = { 1: [100], 2: [70, 30], 3: [60, 30, 10] };
+
+/** Corsa: quanti cavalli, quanti posti pagano, come si divide fra chi ha scelto lo stesso cavallo. */
+export type Race = { horses: number; places: number; split: "equal" | "stake"; closed: boolean };
+export const DEFAULT_RACE: Race = { horses: 6, places: 3, split: "equal", closed: false };

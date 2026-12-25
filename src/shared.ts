@@ -1,3 +1,4 @@
+import type { Race } from "./games.ts";
 // Tutti gli importi sono interi, in centesimi: niente errori di arrotondamento.
 
 export const MAX_AMOUNT = 1_000_000_000;
@@ -7,7 +8,7 @@ export const CODE_LENGTH = 5;
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 export type Action =
-  | { type: "bet"; hand: number; amount: number }
+  | { type: "bet"; hand: number; amount: number; horse?: number }
   | { type: "unbet"; hand: number }
   | { type: "lose"; hand: number }
   | { type: "unlose"; hand: number }
@@ -23,14 +24,16 @@ export type Action =
   | { type: "prize"; hand: number; key: string; with: string[] }
   | { type: "bestia"; hand: number; tricks: Record<string, number> }
   | { type: "share"; hand: number }
-  | { type: "setup"; hand: number; game: string; stake: number; dealer: string | null }
+  | { type: "setup"; hand: number; game: string; stake: number; dealer: string | null; race?: Omit<Race, "closed"> }
+  | { type: "gate"; hand: number; closed: boolean }
+  | { type: "arrival"; hand: number; order: number[] }
   | { type: "wallet"; delta: number }
   | { type: "leave" };
 
 export type LogEntry = {
   t: number;
   type: "join" | "back" | "bet" | "unbet" | "lose" | "unlose" | "win" | "undoWin" | "wallet" | "leave"
-    | "stand" | "feed" | "ask" | "loses" | "wins" | "push" | "prize" | "bestia" | "share" | "give" | "game" | "dealer" | "stake";
+    | "stand" | "feed" | "ask" | "loses" | "wins" | "push" | "prize" | "bestia" | "share" | "give" | "gate" | "ungate" | "arrival" | "game" | "dealer" | "stake";
   who: string;
   amount?: number;
   /** Solo per i piatti divisi: tutti i vincitori. */
@@ -46,6 +49,8 @@ export type PublicPlayer = {
   /** Quanto ha messo in tutto di tasca sua: serve per il bilancio della serata. */
   put: number;
   bets: number[];
+  /** Nelle corse, il cavallo di ogni puntata in `bets`. */
+  on: number[];
   /** Quote messe nel piatto e ancora riprendibili. */
   fed: number[];
   out: boolean;
@@ -59,12 +64,13 @@ export type PublicTable = {
   hand: number;
   players: PublicPlayer[];
   /** Ultimo risultato, ancora annullabile. */
-  lastWin: { kind: "win" | "lose" | "push" | "prize" | "bestia" | "share" | "give"; names: string[]; amount: number; label?: string } | null;
+  lastWin: { kind: "win" | "lose" | "push" | "prize" | "bestia" | "share" | "give" | "race"; names: string[]; amount: number; label?: string; gains?: { name: string; amount: number }[] } | null;
   /** null finché nessuno ha scelto: vale come gioco libero. */
   game: string | null;
   stake: number;
   dealer: string | null;
   plate: number;
+  race: Race;
   round: { base: number; claimed: string[] } | null;
   log: LogEntry[];
 };

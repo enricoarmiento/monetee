@@ -197,7 +197,7 @@ test("mosse a caso in ogni gioco: i conti tornano sempre", () => {
   let seed = 7;
   const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
   const { t, ps } = table("libero", ["Anna", "Bea", "Ciro", "Dino"]);
-  const games = ["sette-e-mezzo", "piattino", "stoppa", "poker", "bestia", "tombola", "mercante", "blackjack", "libero"];
+  const games = ["sette-e-mezzo", "piattino", "stoppa", "cavalli", "poker", "bestia", "tombola", "mercante", "blackjack", "libero"];
   let done = 0;
   for (let i = 0; i < 40000; i++) {
     const me = ps[rnd(4)], other = ps[rnd(4)], hand = t.hand, amount = 1 + rnd(300);
@@ -206,10 +206,11 @@ test("mosse a caso in ogni gioco: i conti tornano sempre", () => {
       { type: "bet", amount }, { type: "bet", amount }, { type: "unbet" }, { type: "lose" }, { type: "unlose" }, { type: "stand" },
       { type: "win", with: [other.id] }, { type: "undoWin" }, { type: "feed", amount }, { type: "answer", won: rnd(2) === 0, double: rnd(2) === 0 },
       { type: "take", amount }, { type: "give", amount, to: other.id }, { type: "sweep", with: [other.id] },
+      { type: "bet", amount, horse: 1 + rnd(6) }, { type: "gate", closed: rnd(4) > 0 }, { type: "arrival", order: [1 + rnd(2), 3 + rnd(2), 5 + rnd(2)] },
       { type: "settle", seats: [{ id: other.id, bet }], result: ["win", "lose", "push"][rnd(3)], pct: [100, 150, 200][rnd(3)] },
       { type: "prize", key: ["ambo", "terno", "tombola", "primo", "terzo"][rnd(5)], with: [other.id] },
       { type: "bestia", tricks: { [ps[0].id]: rnd(4), [ps[1].id]: rnd(4), [ps[2].id]: 0 } },
-      { type: "share" }, { type: "setup", game: games[rnd(9)], stake: 10, dealer: other.id }, { type: "wallet", delta: rnd(400) - 150 },
+      { type: "share" }, { type: "setup", game: games[rnd(10)], stake: 10, dealer: other.id }, { type: "wallet", delta: rnd(400) - 150 },
     ];
     const draft = structuredClone(t);
     try {
@@ -223,6 +224,7 @@ test("mosse a caso in ogni gioco: i conti tornano sempre", () => {
     ps.splice(0, 4, ...t.players);
     balanced(t);
     assert.ok(t.plate >= 0 && t.wins >= 0 && t.players.every((p) => p.balance >= 0 && p.bets.every((b) => b > 0)));
+    assert.ok(t.game !== "cavalli" || t.players.every((p) => p.on.length === p.bets.length));
     if (t.game === "piattino") assert.ok(t.plate >= pot(t));
   }
   assert.ok(done > 5000, String(done));
@@ -256,5 +258,42 @@ test("saltacavallo e stoppa: metti, prendi, dai, piatto a uno solo", () => {
   assert.deepEqual([c.balance, t.plate, t.wins], [2100, 0, 1]);
   act(t, c, { type: "undoWin", hand: h }, 0);
   assert.deepEqual([c.balance, t.plate, t.wins], [2000, 100, 0]);
+  balanced(t);
+});
+
+test("cavalli: stesso cavallo in più persone, cavalli senza puntate, arrivo deciso dal giudice", () => {
+  const { t, ps: [g, a, b, c] } = table("cavalli", ["Gino", "Anna", "Bea", "Ciro"]);
+  const setup = (places: number, split: "equal" | "stake") =>
+    act(t, g, { type: "setup", hand: t.hand, game: "cavalli", stake: 0, dealer: g.id, race: { horses: 8, places, split } }, 0);
+  const bet = (p: typeof a, horse: number, amount: number) => act(t, p, { type: "bet", hand: t.hand, amount, horse }, 0);
+  const run = (order: number[]) => { act(t, g, { type: "gate", hand: t.hand, closed: true }, 0); act(t, g, { type: "arrival", hand: t.hand, order }, 0); };
+  const now = () => [g, a, b, c].map((p) => p.balance);
+
+  assert.throws(() => setup(8, "equal"), RuleError);
+  setup(1, "equal");
+  assert.throws(() => bet(a, 9, 10), RuleError);
+  bet(a, 3, 100); bet(b, 3, 300); bet(c, 5, 200); bet(c, 7, 100);
+  assert.throws(() => act(t, a, { type: "gate", hand: t.hand, closed: true }, 0), RuleError);
+  assert.throws(() => act(t, g, { type: "arrival", hand: t.hand, order: [3] }, 0), RuleError);
+  assert.throws(() => setup(2, "equal"), RuleError);
+  act(t, g, { type: "gate", hand: t.hand, closed: true }, 0);
+  assert.throws(() => bet(a, 3, 10), RuleError);
+  assert.throws(() => act(t, a, { type: "unbet", hand: t.hand }, 0), RuleError);
+  act(t, g, { type: "arrival", hand: t.hand, order: [3] }, 0);
+  assert.deepEqual(now(), [2000, 2150, 2150, 1700]); // 3 € persi, metà a testa
+  act(t, b, { type: "undoWin", hand: t.hand }, 0);
+  assert.deepEqual([c.bets, c.on, t.race.closed], [[200, 100], [5, 7], true]);
+  act(t, g, { type: "arrival", hand: t.hand, order: [8] }, 0); // nessuno sul vincente: tutto restituito
+  assert.deepEqual(now(), [2000, 2000, 2000, 2000]);
+
+  setup(1, "stake");
+  bet(a, 3, 100); bet(b, 3, 300); bet(c, 5, 300); run([3]);
+  assert.deepEqual(now(), [2000, 2075, 2225, 1700]);
+
+  setup(3, "equal");
+  bet(a, 1, 100); bet(b, 2, 100); bet(g, 3, 100); bet(c, 4, 200); run([1, 2, 3]); // 60/30/10 dei 2 € persi
+  assert.deepEqual(now(), [2020, 2195, 2285, 1500]);
+  bet(a, 1, 100); bet(b, 4, 100); run([1, 2, 3]); // secondo e terzo senza puntate: tutto al primo
+  assert.deepEqual(now(), [2020, 2295, 2185, 1500]);
   balanced(t);
 });
