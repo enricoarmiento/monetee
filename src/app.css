@@ -75,47 +75,53 @@ a.btn { line-height: 52px; }
 .up { color: var(--green); }
 .down { color: var(--red); }
 
-/* Monete e banconote: tutte da almeno 48px, comode per il pollice. */
-.cash { display: grid; gap: 10px; min-width: 0; }
-.notes, .coins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.note, .eurocoin { display: grid; place-items: center; min-width: 0; font-weight: 800; line-height: 1; transition: transform .08s; }
-.note:active:not(:disabled), .eurocoin:active:not(:disabled) { transform: scale(.92); }
-.note:disabled, .eurocoin:disabled { opacity: .3; }
-.note { --c: #ccd2d4; height: 48px; }
-.note span {
-  width: 100%; height: 100%; display: grid; place-items: center; border-radius: 5px; font-size: 1.1875rem;
-  color: #1d2422; background: var(--c); box-shadow: inset 0 0 0 4px var(--c), inset 0 0 0 5px rgb(0 0 0 / .28);
+/* Monete e banconote: proporzioni vere, scorrono di lato come in un portafogli aperto. */
+.cash { --k: 1; display: grid; gap: 8px; min-width: 0; }
+.notes, .coins {
+  display: flex; align-items: center; gap: 8px; overflow-x: auto; margin-inline: -20px; padding: 4px 20px 6px;
+  scrollbar-width: none; overscroll-behavior-x: contain;
 }
-.note[data-v="1000"] { --c: #f0a79c; }
-.note[data-v="2000"] { --c: #9cc3ea; }
-.note[data-v="5000"] { --c: #f7bd7c; }
-.note[data-v="10000"] { --c: #a3d3a0; }
-.note[data-v="20000"] { --c: #f0dc7d; }
-.note[data-v="50000"] { --c: #d1b0e0; }
-.eurocoin { --d: 56px; height: 60px; }
-.eurocoin span {
-  width: var(--d); height: var(--d); border-radius: 50%; display: grid; place-items: center; font-size: 1.125rem;
-  color: #2b1a05; background: #e3b94c; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .3);
-}
-.eurocoin[data-v="200"] { --d: 60px; }
-.eurocoin[data-v="10"], .eurocoin[data-v="5"] { --d: 53px; }
-.eurocoin[data-v="2"] { --d: 50px; }
-.eurocoin[data-v="1"] { --d: 48px; }
-.eurocoin:nth-last-child(-n + 3) span { background: #d99468; }
-.eurocoin[data-v="100"] span { background: radial-gradient(circle, #dfe3e4 62%, #e3b94c 64%); }
-.eurocoin[data-v="200"] span { background: radial-gradient(circle, #e9c667 62%, #cdd3d5 64%); }
+.notes::-webkit-scrollbar, .coins::-webkit-scrollbar { display: none; }
+.coins { gap: 6px; }
+.note, .eurocoin { flex: none; display: grid; place-items: center; min-width: 48px; min-height: 48px; -webkit-tap-highlight-color: transparent; }
+.note img, .eurocoin img { display: block; pointer-events: none; user-select: none; transition: transform .08s, filter .2s, opacity .2s; }
+.note img { border-radius: 3px; box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 4px 9px rgb(0 0 0 / .2); }
+.eurocoin img { filter: drop-shadow(0 2px 2px rgb(0 0 0 / .4)); }
+.note:active:not(:disabled) img, .eurocoin:active:not(:disabled) img { transform: translateY(2px) scale(.94); }
+.note:disabled img, .eurocoin:disabled img { opacity: .28; filter: grayscale(.7); }
+.bet { min-width: 0; }
+.bet .cash { gap: 2px; }
+.bet .notes, .bet .coins { margin-inline: -16px; padding-inline: 16px; }
+.card .coins { flex-wrap: wrap; justify-content: center; overflow: visible; }
 
-/* Mentre si punta, sul telefono, scorrono di lato: il piatto deve restare visibile. */
-@media (max-width: 859px) {
-  .bet { min-width: 0; }
-  .bet .cash { gap: 8px; margin-inline: -16px; }
-  .bet .notes, .bet .coins {
-    display: flex; gap: 6px; overflow-x: auto; padding-inline: 16px; scroll-padding-inline: 16px;
-    scrollbar-width: none; overscroll-behavior-x: contain;
-  }
-  .bet .notes::-webkit-scrollbar, .bet .coins::-webkit-scrollbar { display: none; }
-  .bet .note { flex: 0 0 64px; }
-  .bet .eurocoin { flex: 0 0 auto; }
+/* Il piatto: accanto alla cifra quando c'è poco posto, sopra quando ce n'è. */
+.centre { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); align-items: center; gap: 12px; margin: auto 0; flex: none; }
+.dish { --piece: .44; position: relative; aspect-ratio: 400 / 212; width: 100%; }
+.dish > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dish > img { position: absolute; translate: -50% -50%; filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / .5)); }
+.felt { container-type: size; }
+@container (min-height: 480px) {
+  .centre { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 0; }
+  .dish { --piece: .74; width: min(100%, 19rem); }
+}
+.fx { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; perspective: 900px; }
+.fx > img { position: absolute; left: 0; top: 0; filter: drop-shadow(0 8px 7px rgb(0 0 0 / .38)); }
+.spark { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, #fff7d1 20%, #f5b82e 60%, #e08a00); }
+.ring { position: absolute; left: -70px; top: -40px; width: 140px; height: 80px; border-radius: 50%; border: 5px solid var(--gold); }
+.shout {
+  position: absolute; left: 50%; display: grid; justify-items: center; width: max-content; max-width: 92vw; padding: 8px 18px; border-radius: 14px;
+  background: var(--felt-deep); color: #fff; font-weight: 700; line-height: 1.15; text-align: center; box-shadow: 0 8px 28px rgb(0 0 0 / .4);
+  translate: -50% -50%; animation: shout 1.7s both;
+}
+.shout b { font-weight: 800; font-size: 1.125rem; overflow-wrap: anywhere; }
+.shout.loud { background: var(--gold); color: #2d1c00; padding: 12px 24px; animation-duration: 2.4s; }
+.shout.loud b { font-size: 1.625rem; }
+.shout.loud span { font-size: 1.375rem; }
+@keyframes shout {
+  0% { transform: scale(.3) rotate(-6deg); opacity: 0; }
+  12% { transform: scale(1.14) rotate(2deg); opacity: 1; }
+  20%, 82% { transform: none; opacity: 1; }
+  100% { transform: translateY(-26px) scale(.94); opacity: 0; }
 }
 
 /* Ingresso */
@@ -164,9 +170,9 @@ a.btn { line-height: 52px; }
 .pill { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 700; background: var(--on-felt); color: var(--felt-deep); }
 .pill.light { background: var(--wash); color: var(--ink); }
 .offline { background: var(--felt-deep); border-radius: 10px; padding: 8px 12px; font-size: .9375rem; }
-.pot { display: grid; justify-items: center; text-align: center; padding: 4px 0 8px; margin: auto 0; min-height: 120px; align-content: center; }
+.pot { display: grid; justify-items: center; text-align: center; padding: 4px 0; align-content: center; }
 .pot-label { color: var(--on-felt-soft); font-weight: 600; }
-.pot-amount { font-size: clamp(2.75rem, 14vw, 4rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; animation: land .28s ease-out; }
+.pot-amount { font-size: clamp(2rem, 10vw, 3.5rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; animation: land .28s ease-out; }
 .pot-amount.won { color: var(--gold); }
 .pot-hint { color: var(--on-felt-soft); }
 @keyframes land { from { transform: scale(1.12); } }
@@ -235,7 +241,8 @@ a.btn { line-height: 52px; }
 .stepper output { min-width: 2ch; text-align: center; font-size: 1.5rem; font-weight: 700; }
 .arrival { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; font-size: 1.125rem; line-height: 1.35; color: var(--gold); }
 .arrival span { white-space: nowrap; }
-.pot:has(.arrival) { flex-shrink: 0; min-height: max-content; height: auto; }
+.centre:has(.arrival) { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); }
+.pot { min-width: 0; }
 .gains { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; }
 .stake { text-align: right; }
 .payout { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
@@ -280,6 +287,7 @@ a.btn { line-height: 52px; }
 .log time { color: var(--ink-soft); flex: none; }
 
 @media (max-height: 700px) {
+  .cash { --k: .8; }
   .hand { gap: 8px; padding-top: 10px; }
   .bet { gap: 6px; }
   .hand .btn, .hand .field { min-height: 46px; height: 46px; }
@@ -287,8 +295,13 @@ a.btn { line-height: 52px; }
   .hand .clear { top: 1px; }
   .wallet-amount { font-size: 1.375rem; }
   .felt { gap: 4px; }
-  .pot { min-height: 76px; padding: 0; }
-  .pot-amount { font-size: 2.5rem; }
+  .pot { padding: 0; }
+  .pot-amount { font-size: 2.125rem; }
+  .centre { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); }
+  .dish { --piece: .36; }
+  .horses { max-height: 138px; }
+  .centre:has(.arrival) { grid-template-columns: minmax(0, 1fr); }
+  .centre:has(.arrival) .dish { display: none; }
 }
 @media (min-width: 860px) {
   .table { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 420px; }

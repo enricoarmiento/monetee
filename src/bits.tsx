@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { picture, sizeOf } from "./money";
 import { COINS, formatNumber, MAX_AMOUNT, NOTES, parseMoney } from "./shared";
 
 /** L'asso di denari: è il logo e anche il segno dei soldi sul tavolo. */
@@ -43,13 +44,19 @@ export function Cash({ value, max = MAX_AMOUNT, onChange }: { value: string; max
   const piece = (cents: number, kind: string) => {
     const small = cents < 100;
     const n = small ? cents : cents / 100;
+    const [w, h] = sizeOf(cents);
     return (
       <button
-        key={cents} type="button" className={kind} data-v={cents} disabled={total + cents > max}
+        key={cents} type="button" className={kind} disabled={total + cents > max}
         aria-label={`Aggiungi ${n} ${small ? (n === 1 ? "centesimo" : "centesimi") : "euro"}`}
-        onClick={() => onChange(formatNumber(total + cents))}
+        onClick={(e) => {
+          e.currentTarget.firstElementChild!.animate(
+            [{ transform: "none" }, { transform: "translateY(-16px) scale(1.14) rotate(-4deg)" }, { transform: "none" }], { duration: 260, easing: "ease-out" },
+          );
+          onChange(formatNumber(total + cents));
+        }}
       >
-        <span>{n}{small ? "c" : kind === "eurocoin" ? "€" : ""}</span>
+        <img src={picture(cents)} alt="" draggable={false} style={{ width: `calc(${w}px * var(--k))`, height: `calc(${h}px * var(--k))` }} />
       </button>
     );
   };

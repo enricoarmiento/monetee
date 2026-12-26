@@ -4,6 +4,7 @@ import { Cash, Coin, MoneyInput, Sheet } from "./bits";
 import { GameSheet } from "./GameSheet";
 import { gameById, type Game } from "./games";
 import { Hand, mine } from "./hands";
+import { Plate } from "./Plate";
 import { euro, formatNumber, parseMoney, sum, type Action, type LogEntry, type PublicPlayer, type PublicTable } from "./shared";
 import type { useTable } from "./useTable";
 
@@ -53,7 +54,10 @@ export function TableScreen({ table, state, me }: Props) {
         </header>
         {!table.live && <p className="offline" role="status">Connessione debole: mi sto ricollegando…</p>}
 
-        <Centre state={state} game={game} dealer={dealer} busy={busy} onUndo={() => run({ type: "undoWin", hand: state.hand })} />
+        <div className="centre">
+          <Plate state={state} me={me.id} />
+          <Centre state={state} game={game} dealer={dealer} busy={busy} onUndo={() => run({ type: "undoWin", hand: state.hand })} />
+        </div>
 
         <ul className="players">
           {seated.map((p) => <PlayerRow key={p.id} p={p} game={game} isMe={p.id === me.id} isDealer={p === dealer} />)}
@@ -196,7 +200,7 @@ function PlayerRow({ p, game, isMe, isDealer }: { p: PublicPlayer; game: Game; i
     : p.out ? (bank ? "sta" : game.lose === "Passo" ? "ha passato" : "ha perso la mano")
     : !p.online && !isMe ? "non collegato" : "";
   return (
-    <li className={(p.out && !bank) || p.left ? "player is-out" : "player"}>
+    <li data-player={p.id} className={(p.out && !bank) || p.left ? "player is-out" : "player"}>
       <span className="who">
         <b>{p.name}{isMe && " (tu)"}</b>
         <small>
